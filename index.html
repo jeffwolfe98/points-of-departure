@@ -765,8 +765,9 @@ function card(item, a) {
     const tm = db ? (state.tripMeta || {})[item.id] : (lsGet(lsTripKey(item.id), null) || {}).meta && validMeta(lsGet(lsTripKey(item.id), {}).meta);
     const when = tm ? whenText(item, tm) : "";
     if (when) info.append(el("p", { class: "when-line", text: when + (tm.alert ? " · deal alerts on" : "") }));
-    for (const d of (state.deals || []).filter(x => x.trip === item.id))
-      info.append(el("p", { class: "deal" }, el("strong", { text: "Deal: " }), d.text + (d.found ? " (found " + fmtDate(parseDay(d.found), { month: "short", day: "numeric" }) + ")" : "")));
+    for (const d of (state.deals || []).filter(x => x.trip === item.id).sort((a, b) => (a.kind === "deal" ? 0 : 1) - (b.kind === "deal" ? 0 : 1)))
+      info.append(el("p", { class: d.kind === "deal" ? "deal" : "when-line" }, el("strong", { text: d.kind === "deal" ? "Good deal: " : "Latest price check: " }),
+        d.text + (d.found ? " (" + (d.kind === "deal" ? "found " : "checked ") + fmtDate(parseDay(d.found), { month: "short", day: "numeric" }) + ")" : "")));
   }
   const award = awardBlock(item); if (award) info.append(award);
 
@@ -1326,7 +1327,7 @@ function dealBar(item) {                 // what counts as a good deal: the typi
 }
 function validDeal(d, id) {
   if (!d || typeof d.text !== "string" || !d.text.trim() || typeof d.trip !== "string") return null;
-  return { id, trip: d.trip, text: d.text.trim().slice(0, 240), found: parseDay(d.found) ? d.found : "" };
+  return { id, trip: d.trip, kind: d.kind === "watch" ? "watch" : "deal", text: d.text.trim().slice(0, 240), found: parseDay(d.found) ? d.found : "" };
 }
 function validEntry(d, id) {
   if (!d || typeof d.title !== "string" || !d.title.trim() || !["plan", "book", "cost", "pack"].includes(d.kind)) return null;
