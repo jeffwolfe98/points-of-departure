@@ -246,7 +246,11 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
 .gate { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 .gate-card { background: var(--card); border-radius: 22px; padding: 26px; width: min(430px, 100%); display: flex; flex-direction: column; gap: 16px; }
-.gate-card form, #gate-house { display: flex; flex-direction: column; gap: 12px; }
+#gate-auth, #gate-house { display: flex; flex-direction: column; gap: 12px; }
+#gate-join { display: flex; gap: 10px; align-items: flex-end; }
+#gate-join .fld { flex: 1; min-width: 0; }
+#gate-join input { width: 100%; }
+#gate-auth[hidden], #gate-house[hidden] { display: none; }
 .gate .brand { padding: 0; }
 .gate .logo text { fill: var(--forest); }
 .gate .brand h1 { font-size: 20px; }
