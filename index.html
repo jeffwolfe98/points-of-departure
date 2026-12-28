@@ -244,6 +244,13 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .tile b { display: block; font: 500 28px/1.1 var(--font-display); }
 .tile span { font-size: 13px; color: var(--muted); }
 
+#past-list .row { flex-wrap: nowrap; align-items: center; }
+#past-list .row-main { flex: 1; min-width: 0; }
+#past-list .row-num { flex: none; width: auto; text-align: right; }
+.beenmap { background: var(--forest); border-radius: 22px; padding: 16px 16px 10px; color: var(--on-forest); }
+.beenmap canvas { display: block; width: 100%; aspect-ratio: 2.6 / 1; }
+.beenmap .counts { display: flex; gap: 22px; font: 700 11px/1.2 var(--font-display); letter-spacing: .12em; text-transform: uppercase; color: var(--on-forest-muted); }
+.beenmap .counts b { display: block; font-size: 26px; letter-spacing: 0; color: var(--gold); }
 .gate { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 .gate-card { background: var(--card); border-radius: 22px; padding: 26px; width: min(430px, 100%); display: flex; flex-direction: column; gap: 16px; }
 #gate-auth, #gate-house { display: flex; flex-direction: column; gap: 12px; }
@@ -263,7 +270,7 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   .app { grid-template-columns: minmax(0, 1fr); padding: 12px 12px 86px; }
   .side { position: static; min-height: 0; padding: 12px 14px; }
   .side .nav, .side-foot { display: none; }
-  .tabbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; position: fixed; left: 12px; right: 12px; bottom: 12px; background: var(--forest); border-radius: 20px; padding: 6px; z-index: 4; box-shadow: 0 6px 22px rgba(20, 40, 30, .28); }
+  .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; position: fixed; left: 12px; right: 12px; bottom: 12px; background: var(--forest); border-radius: 20px; padding: 6px; z-index: 4; box-shadow: 0 6px 22px rgba(20, 40, 30, .28); }
   .tabbar button { flex-direction: column; gap: 5px; padding: 9px 4px 8px; font-size: 10px; text-align: center; border-radius: 14px; }
   .tabbar button[aria-current="page"] { background: var(--card); color: var(--forest); }
   .toast { bottom: 92px; }
@@ -316,7 +323,7 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
       </svg>
       <div><h1>Points of Departure</h1><p>Go when it's best</p></div>
     </div>
-    <nav class="nav" aria-label="Sections"><button type="button" data-view="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg><span>Dashboard</span></button><button type="button" data-view="wish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.2-7-11a7 7 0 0 1 14 0c0 5.800-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Wishlist</span></button><button type="button" data-view="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M15.500 14.500h2"/></svg><span>Wallet</span></button></nav>
+    <nav class="nav" aria-label="Sections"><button type="button" data-view="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg><span>Dashboard</span></button><button type="button" data-view="wish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.2-7-11a7 7 0 0 1 14 0c0 5.800-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Wishlist</span></button><button type="button" data-view="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M15.500 14.500h2"/></svg><span>Wallet</span></button><button type="button" data-view="past"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3.200 3 14.800 0 18c-3-3.200-3-14.800 0-18z"/></svg><span>Been</span></button></nav>
     <div class="side-foot">
       <span class="label">Season strip</span>
       <div class="legend">
@@ -367,6 +374,21 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
       <div class="list" id="list"></div>
     </section>
 
+    <section class="view" id="view-past" hidden>
+      <div class="pagehead"><h2>Where we've been</h2><p id="past-sub"></p></div>
+      <div class="beenmap"><div class="counts" id="past-counts"></div><canvas id="past-map" aria-hidden="true"></canvas></div>
+      <section class="addbar" aria-labelledby="past-title">
+        <div class="listhead"><h2 id="past-title">Past trips</h2></div>
+        <div id="past-list"></div>
+        <form class="frow" id="past-form">
+          <label class="fld wide"><span>Add a place you've been</span><input id="past-name" type="text" maxlength="50" autocomplete="off" placeholder="e.g. Iceland"></label>
+          <label class="fld"><span>When (optional)</span><input id="past-when" type="text" maxlength="30" autocomplete="off" placeholder="e.g. Jun 2024"></label>
+          <label class="fld wide"><span>Cities or stops (optional)</span><input id="past-places" type="text" maxlength="160" autocomplete="off" placeholder="e.g. Reykjavik, Vik"></label>
+          <button class="btn-gold" type="submit">Add</button>
+        </form>
+        <div class="status" id="past-status" role="status"></div>
+      </section>
+    </section>
     <section class="view" id="view-wallet" hidden>
       <section class="addbar" id="wallet" aria-labelledby="wallet-title">
         <div class="listhead"><h2 id="wallet-title">Points wallet</h2><span id="wallet-total"></span></div>
@@ -383,7 +405,7 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
    </div>
    <div class="main" id="trip" hidden></div>
   </main>
-  <nav class="tabbar" aria-label="Sections"><button type="button" data-view="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg><span>Dashboard</span></button><button type="button" data-view="wish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.2-7-11a7 7 0 0 1 14 0c0 5.800-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Wishlist</span></button><button type="button" data-view="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M15.500 14.500h2"/></svg><span>Wallet</span></button></nav>
+  <nav class="tabbar" aria-label="Sections"><button type="button" data-view="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg><span>Dashboard</span></button><button type="button" data-view="wish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.2-7-11a7 7 0 0 1 14 0c0 5.800-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Wishlist</span></button><button type="button" data-view="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M15.500 14.500h2"/></svg><span>Wallet</span></button><button type="button" data-view="past"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3.200 3 14.800 0 18c-3-3.200-3-14.800 0-18z"/></svg><span>Been</span></button></nav>
 </div>
 <div class="toast" id="toast" hidden><span id="toast-text"></span><button type="button" id="toast-undo">Undo</button></div>
 
@@ -628,8 +650,8 @@ function inRing(x, y, ring) {
   }
   return c;
 }
-function drawMap(canvas, from, to) {
-  lastMap = { canvas, from, to };
+function drawMap(canvas, from, to, extra) {
+  lastMap = { canvas, from, to, extra };
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   if (!landDots) { landDots = []; for (let lat = 76; lat >= -54; lat -= 3.2) for (let lon = -168; lon <= 178; lon += 3.2) if (LAND.some(r => inRing(lon, lat, r))) landDots.push([lon, lat]); }
@@ -651,10 +673,11 @@ function drawMap(canvas, from, to) {
     } else curve(X(from[1]), Y(from[0]), X(to[1]), Y(to[0]));
     c.setLineDash([]);
   }
+  if (extra) extra.forEach(p => dot(p, false));
   if (from) dot(from, false);
   if (to) dot(to, true);
 }
-window.addEventListener("resize", () => { clearTimeout(drawMap.t); drawMap.t = setTimeout(() => { if (lastMap && lastMap.canvas.isConnected) drawMap(lastMap.canvas, lastMap.from, lastMap.to); }, 150); });
+window.addEventListener("resize", () => { clearTimeout(drawMap.t); drawMap.t = setTimeout(() => { if (lastMap && lastMap.canvas.isConnected) drawMap(lastMap.canvas, lastMap.from, lastMap.to, lastMap.extra); }, 150); });
 
 /* ---------- rendering ---------- */
 function currentSource() {
@@ -806,7 +829,7 @@ function matchRow(item, a) {
     item.example ? null : el("button", { class: "btn-gold small", type: "button", text: "Plan", onclick: () => openTrip(item.id) }));
 }
 function setView(v) {
-  state.view = ["dash", "wish", "wallet"].includes(v) ? v : "dash";
+  state.view = ["dash", "wish", "wallet", "past"].includes(v) ? v : "dash";
   saveSettings();
   if (trip.id) closeTrip(); else render();
   window.scrollTo(0, 0);
@@ -817,10 +840,11 @@ function render() {
   let rows = source.map(item => ({ item, a: assess(item) })).sort((x, y) => y.a.score - x.a.score || x.item.name.localeCompare(y.item.name));
   const total = rows.length;
   if (state.hideOff && state.months.length) rows = rows.filter(r => r.a.kind === "unknown" || r.a.level > 0 || r.a.shift);
-  ["dash", "wish", "wallet"].forEach(v => { $("view-" + v).hidden = state.view !== v; });
-  $("add-form").hidden = state.view === "wallet";
+  ["dash", "wish", "wallet", "past"].forEach(v => { $("view-" + v).hidden = state.view !== v; });
+  $("add-form").hidden = state.view === "wallet" || state.view === "past";
   document.querySelectorAll("[data-view]").forEach(b => { if (b.dataset.view === state.view && !trip.id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
-  $("example-banner").hidden = !state.usingExamples || state.view === "wallet";
+  $("example-banner").hidden = !state.usingExamples || state.view === "wallet" || state.view === "past";
+  if (state.view === "past") renderPast();
   renderHero(rows); renderTiles();
   const inSeason = rows.filter(r => r.a.kind === "window" && r.a.level >= 2).length;
   $("dash-sub").textContent = now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (state.ready ? " · " + total + (total === 1 ? " place" : " places") + " on your wishlist" : "");
@@ -879,6 +903,7 @@ function useLocal(note) {
   state.items = lsGet(LS_ITEMS, []).map(d => validItem(d, d.id)).filter(Boolean);
   state.ready = true;
   state.wallet = lsGet(LS_WALLET, []).map(d => validWallet(d, d && d.id)).filter(Boolean);
+  state.past = lsGet(LS_PAST, []).map(d => validPast(d, d && d.id)).filter(Boolean); state.pastReady = true;
   state.walletReady = true;
   if (note) say(note);
   render(); renderWallet();
@@ -910,6 +935,12 @@ function subscribeStore() {
     state.walletReady = true;
     renderWallet();
     if (trip.id && trip.tab === "budget") refreshTripBody();
+  }, () => {});
+  db.collection("past").onSnapshot(snap => {
+    if (snap.metadata.fromCache && snap.empty && !state.pastReady) return;
+    state.past = snap.docs.map(d => validPast(d.data(), d.id)).filter(Boolean);
+    state.pastReady = true;
+    renderPast();
   }, () => {});
   db.collection("settings").onSnapshot(snap => {                 // the home airport is shared, so both partners see the same one
     if (snap.metadata.fromCache && snap.empty) return;
@@ -1030,7 +1061,7 @@ async function enterShared(user) {
 }
 function startShared(hid) {
   db = makeSharedDb(sb, hid);
-  state.ready = false; state.walletReady = false; state.items = []; state.wallet = [];
+  state.ready = false; state.walletReady = false; state.pastReady = false; state.items = []; state.wallet = []; state.past = [];
   $("gate").hidden = true; document.querySelector(".app").hidden = false; gateSay("");
   const bar = $("account"); bar.hidden = false;
   bar.replaceChildren(el("span", { text: "Signed in as " + account.email }),
@@ -1038,6 +1069,55 @@ function startShared(hid) {
     el("button", { class: "linkish", type: "button", text: "Sign out", onclick: signOut }));
   render(); renderWallet();
   subscribeStore();
+}
+
+
+/* ---------- past trips: where we've been ---------- */
+const LS_PAST = "ptp.past.v1";
+function validPast(d, id) {
+  if (!d || typeof d.name !== "string" || !d.name.trim()) return null;
+  const lat = +d.lat, lon = +d.lon, ok = d.lat != null && d.lon != null && isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+  return { id, name: d.name.trim().slice(0, 50), when: String(d.when || "").trim().slice(0, 30), places: String(d.places || "").trim().slice(0, 160),
+    sort: +d.sort || 0, lat: ok ? lat : null, lon: ok ? lon : null };
+}
+function pastSay(text, isError) { const s = $("past-status"); s.textContent = text || ""; s.classList.toggle("is-error", !!isError); }
+async function savePast(t) {
+  if (db) { const { id, ...body } = t; await db.doc("past/" + id).set(body); }
+  else { state.past = [...(state.past || []).filter(x => x.id !== t.id), t]; lsSet(LS_PAST, state.past); renderPast(); }
+}
+async function deletePast(t) {
+  try {
+    if (db) await db.doc("past/" + t.id).delete();
+    else { state.past = state.past.filter(x => x.id !== t.id); lsSet(LS_PAST, state.past); renderPast(); }
+    pastSay("Removed " + t.name + ".");
+  } catch (e) { pastSay("Couldn't remove that. Try again.", true); }
+}
+function renderPast() {
+  const list = $("past-list"), all = state.past || [];
+  if (!state.pastReady) { list.replaceChildren(el("p", { class: "fine", text: "Loading your past trips…" })); return; }
+  const rows = [...all].sort((a, b) => b.sort - a.sort || a.name.localeCompare(b.name));
+  const stops = rows.reduce((n, t) => n + (t.places ? t.places.split(",").filter(x => x.trim()).length : 0), 0);
+  $("past-sub").textContent = rows.length ? "Every place you've already been, newest first." : "";
+  $("past-counts").replaceChildren(el("span", null, el("b", { text: String(rows.length) }), rows.length === 1 ? "place" : "places"), el("span", null, el("b", { text: String(stops) }), stops === 1 ? "city or stop" : "cities and stops"));
+  list.replaceChildren(...rows.map(t => el("div", { class: "row" },
+    el("div", { class: "row-main" }, el("b", { text: t.name }), t.places ? el("small", { text: t.places }) : null),
+    el("div", { class: "row-num" }, el("small", { text: t.when || "Date not saved" })),
+    el("button", { class: "remove", type: "button", "aria-label": "Remove " + t.name, title: "Remove", text: "×", onclick: () => deletePast(t) }))));
+  if (!rows.length) list.append(el("p", { class: "fine", text: "Nothing here yet. Add the places you've already been." }));
+  if (state.view === "past" && !trip.id) drawMap($("past-map"), null, null, rows.filter(t => t.lat != null).map(t => [t.lat, t.lon]));
+}
+function bootPast() {
+  $("past-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const name = $("past-name").value.trim().slice(0, 50);
+    if (!name || !state.pastReady) return;
+    const when = $("past-when").value.trim(), yr = (when.match(/(19|20)\d\d/) || [])[0];
+    let geo = null; try { const g = findGuide(name), v = g && GEO[g.key]; geo = v ? { lat: v[1], lon: v[2] } : null; } catch (err) { geo = null; }
+    try {
+      await savePast({ id: newId(name), name, when, places: $("past-places").value.trim(), sort: yr ? +yr * 100 : 0, lat: geo ? geo.lat : null, lon: geo ? geo.lon : null });
+      $("past-form").reset(); pastSay("Added " + name + ".");
+    } catch (err) { pastSay("Couldn't save that. Try again.", true); }
+  });
 }
 
 /* ---------- points wallet ---------- */
@@ -1435,7 +1515,8 @@ function start(saved) {
   state.months = Array.isArray(set.months) ? set.months.filter(m => Number.isInteger(m) && m >= 0 && m < 12) : [];
   state.flexible = !!set.flexible; state.hideOff = !!set.hideOff;
   state.home = /^[A-Z]{3}$/.test(set.home) ? set.home : "";
-  state.view = ["dash", "wish", "wallet"].includes(saved && saved.view) ? saved.view : ["dash", "wish", "wallet"].includes(set.view) ? set.view : "dash";
+  const VIEWS = ["dash", "wish", "wallet", "past"];
+  state.view = VIEWS.includes(saved && saved.view) ? saved.view : VIEWS.includes(set.view) ? set.view : "dash";
   document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
   $("see-all").addEventListener("click", () => setView("wish"));
   $("home-code").addEventListener("change", e => {
@@ -1456,6 +1537,7 @@ function start(saved) {
   });
   $("add-form").addEventListener("submit", e => { e.preventDefault(); addDestination($("dest-input").value); });
   $("wallet-form").addEventListener("submit", e => { e.preventDefault(); addProgram($("wallet-name").value); });
+  bootPast();
   renderWallet();
   $("flexible").addEventListener("change", e => { state.flexible = e.target.checked; saveSettings(); render(); });
   $("hide-off").addEventListener("change", e => { state.hideOff = e.target.checked; saveSettings(); render(); });
