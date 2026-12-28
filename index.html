@@ -911,6 +911,12 @@ function subscribeStore() {
     renderWallet();
     if (trip.id && trip.tab === "budget") refreshTripBody();
   }, () => {});
+  db.collection("settings").onSnapshot(snap => {                 // the home airport is shared, so both partners see the same one
+    if (snap.metadata.fromCache && snap.empty) return;
+    const d = snap.docs.find(x => x.id === "home"), code = d && d.data() && String(d.data().code || "").toUpperCase();
+    if (!/^[A-Z]{3}$/.test(code || "") || code === state.home) return;
+    state.home = code; saveSettings(); render();
+  }, () => {});
 }
 
 
@@ -1435,6 +1441,7 @@ function start(saved) {
   $("home-code").addEventListener("change", e => {
     const code = e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3);
     state.home = code.length === 3 ? code : ""; e.target.value = state.home; saveSettings(); render();
+    if (db && state.home) Promise.resolve().then(() => db.doc("settings/home").set({ code: state.home })).catch(() => say("Couldn't save your home airport for both of you. It is saved on this device.", true));
     if (state.home && !AIRPORTS[state.home]) say("I don't have " + state.home + " on the map yet, so no route line is drawn. Everything else works.");
     else say("");
   });
