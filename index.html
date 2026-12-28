@@ -223,6 +223,11 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .hero .toggle { background: var(--forest-2); color: var(--on-forest); align-self: flex-start; }
 .hero .toggle input { width: 18px; height: 18px; accent-color: var(--gold); }
 .when-line { font-size: 13px; color: var(--muted); }
+.ideas { display: flex; flex-direction: column; gap: 4px; }
+.ideas .row { flex-wrap: nowrap; }
+.ideas .row-main { flex: 1; min-width: 0; }
+.ideas .row-num { flex: none; width: auto; text-align: right; display: flex; flex-direction: column; }
+.chip[aria-pressed="true"] { background: var(--forest); color: var(--on-forest); border-color: var(--forest); }
 .deal { background: var(--warn-bg); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
 .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px; }
 .tabs button { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 10px 16px; font: 700 11px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; }
@@ -1349,7 +1354,7 @@ function closeTripSubs() { trip.unsub.forEach(u => { try { u(); } catch (e) {} }
 function openTrip(id) {
   if (!state.items.some(i => i.id === id)) return;
   closeTripSubs();
-  Object.assign(trip, { id, meta: { start: "", days: 7 }, entries: [], loaded: false });
+  Object.assign(trip, { id, meta: validMeta({}), entries: [], loaded: false, costOpen: false, costIdeas: null, costTier: 0, costDesc: false });
   $("home").hidden = true; $("trip").hidden = false;
   document.querySelector(".app").classList.add("in-trip");
   try { if (location.hash !== "#trip-" + id) location.hash = "trip-" + id; } catch (e) {}
@@ -1494,7 +1499,7 @@ function buildForm() {
   if (trip.tab === "plan") {
     row.append(fld("Place or activity", inp("tf-title", "e.g. Fushimi Inari at sunrise", { maxlength: "120" }), true),
       fld("When", daySelect("tf-day", 0)), fld("Time", el("input", { id: "tf-time", type: "time" })));
-    extras.append(el("button", { class: "chip", type: "button", text: "Suggest ideas with Claude", onclick: () => suggest("plan") }));
+    extras.append(el("button", { class: "chip", type: "button", text: hasClaude() ? "Suggest ideas with Claude" : "Suggest ideas", onclick: () => suggest("plan") }));
   } else if (trip.tab === "book") {
     const type = el("select", { id: "tf-type" }, ["Flight", "Hotel", "Car", "Activity", "Other"].map(t => el("option", { text: t })));
     row.append(fld("Type", type), fld("What", inp("tf-title", "e.g. SFO to HND, business", { maxlength: "120" }), true),
@@ -1505,12 +1510,16 @@ function buildForm() {
       el("datalist", { id: "program-list" }, state.wallet.map(w => el("option", { value: w.name }))));
   } else if (trip.tab === "budget") {
     row.append(fld("Other cost", inp("tf-title", "e.g. Rail pass, food, tours", { maxlength: "120" }), true), fld("Amount ($)", inp("tf-amount", "0", { inputmode: "decimal" })));
+    extras.append(el("button", { class: "chip", type: "button", "aria-expanded": String(!!trip.costOpen), text: trip.costOpen ? "Hide suggested costs" : "Suggest typical costs", onclick: suggestCosts }));
   } else {
     row.append(fld("Item to pack", inp("tf-title", "e.g. Travel adapter", { maxlength: "120" }), true));
-    extras.append(el("button", { class: "chip", type: "button", text: "Suggest a packing list with Claude", onclick: () => suggest("pack") }));
+    extras.append(el("button", { class: "chip", type: "button", text: hasClaude() ? "Suggest a packing list with Claude" : "Suggest a packing list", onclick: () => suggest("pack") }));
   }
   row.append(el("button", { class: "btn-gold", type: "submit", text: "Add" }));
-  f.replaceChildren(row, extras.children.length ? extras : "", el("div", { class: "status", id: "trip-status", role: "status" }));
+  const keep = $("trip-status") ? [$("trip-status").textContent, $("trip-status").classList.contains("is-error")] : ["", false];
+  f.replaceChildren(row, extras.children.length ? extras : "", el("div", { class: "status", id: "trip-status", role: "status" }),
+    trip.tab === "budget" && trip.costOpen && trip.costIdeas ? costIdeasPanel() : "");
+  if (keep[0] && trip.tab !== "budget") tripSay(keep[0], keep[1]);
 }
 async function onTripSubmit(ev) {
   ev.preventDefault();
@@ -1587,32 +1596,111 @@ function refreshTripBody() {
   }
   body.replaceChildren(...out);
 }
+/* ---------- built-in suggestions ----------
+   Written for the places on the family wishlist, so the suggestion buttons work on the website where Claude is not connected.
+   Costs are rough US-dollar estimates for two people (tier 1 cheap, 2 mid-range, 3 expensive); "day" costs are multiplied by the stay. */
+const IDEAS = {
+  japan: {
+    plan: [["Ski Niseko United, all four areas", "One pass covers Hirafu, Hanazono, Niseko Village and Annupuri."], ["Soak in an outdoor onsen after skiing", "Most Niseko hotels sell day entry; tattoos may need covering."], ["Day trip to Rusutsu for tree runs", "Quieter than Niseko, about 40 minutes by shuttle."], ["Night skiing at Grand Hirafu", "Lifts run until about 7 or 8 pm in peak season."], ["Seafood bowl at Otaru's Sankaku Market", "An easy stop between Sapporo and Niseko."], ["Sapporo Snow Festival", "Held in early February; book hotels early for those dates."], ["Ramen in Sapporo's Susukino district", "Miso ramen is the local style."], ["Guided backcountry day through the gates", "Hire a certified guide and avalanche gear."], ["Stopover night or two in Tokyo", "Breaks up the flight home and adds a city day."]],
+    pack: ["Ski jacket and pants", "Thermal base layers", "Mid-layer fleece or down", "Ski socks, several pairs", "Goggles with a low-light lens", "Helmet", "Waterproof gloves plus liners", "Neck gaiter or balaclava", "Hand and toe warmers", "Snow boots with grip", "Swimsuit for hotel pools", "Small towel for onsen", "Plug adapter (Type A, 100 volts)", "Yen in cash for small restaurants", "Sunscreen and lip balm", "Slip-on shoes for ryokan and restaurants"],
+    cost: [["Onsen day visit", 20, "trip", 1, "About $10 each per visit."], ["Casual meals: ramen, izakaya, convenience stores", 70, "day", 1, "Eating well cheaply is easy in Japan."], ["Airport bus, New Chitose to Niseko, round trip", 80, "trip", 1, ""], ["Ski and boot rental", 100, "day", 2, "Standard package for two."], ["Travel insurance with ski cover", 120, "trip", 1, ""], ["Pension or small lodge", 130, "day", 1, "Simple room, often with breakfast."], ["Lift tickets, Niseko United", 140, "day", 2, "About $70 each per day."], ["Restaurant dinners", 140, "day", 2, "Sit-down meals in Hirafu, which is pricier than the rest of Japan."], ["Tokyo stopover hotel, one night", 200, "trip", 2, ""], ["Mid-range hotel near the lifts", 280, "day", 2, ""], ["Kaiseki or sushi splurge dinner", 300, "trip", 3, "One special night."], ["Private ski lesson, half day", 400, "trip", 3, ""], ["Ski-in ski-out luxury hotel", 700, "day", 3, "Peak-season rate; a place to try the Marriott certificates or points instead."]]
+  },
+  iceland: {
+    plan: [["Northern lights hunt away from city lights", "Check the aurora and cloud forecast each afternoon at vedur.is."], ["Golden Circle: Thingvellir, Geysir, Gullfoss", "A full day by car from Reykjavik."], ["South coast waterfalls: Seljalandsfoss and Skogafoss", "Bring waterproofs; paths ice over in winter."], ["Reynisfjara black sand beach", "Stay well back from the waves."], ["Blue Lagoon or Sky Lagoon", "Book a time slot ahead."], ["Ice cave tour on Vatnajokull", "Natural ice caves are open roughly November to March."], ["Glacier hike on Solheimajokull", "Guided, with crampons provided."], ["Walk Reykjavik: Hallgrimskirkja and the harbor", "A good first-day plan after an overnight flight."], ["Stay a night in the countryside for dark skies", "Some hotels offer an aurora wake-up call."]],
+    pack: ["Waterproof insulated jacket", "Waterproof pants", "Thermal base layers", "Wool sweater or fleece", "Waterproof hiking boots", "Ice cleats that slip over boots", "Wool socks", "Hat, gloves and neck gaiter", "Swimsuit for lagoons and pools", "Tripod for aurora photos", "Headlamp with a red light", "Spare phone and camera batteries", "Plug adapter (Type C or F)", "Refillable water bottle", "Sunglasses for low winter sun", "Credit card with a PIN for fuel pumps"],
+    cost: [["Fuel for a Golden Circle day", 60, "trip", 1, ""], ["Groceries and casual meals", 120, "day", 1, "Soup, hot dogs, bakeries and supermarket food."], ["Northern lights bus tour", 160, "trip", 1, "Most let you rebook free if there is no aurora."], ["Guesthouse", 160, "day", 1, ""], ["Sky Lagoon entry", 170, "trip", 2, ""], ["Rental car, 4x4 in winter", 110, "day", 2, "Add gravel and wind insurance."], ["Blue Lagoon entry", 220, "trip", 2, ""], ["Restaurant meals", 220, "day", 2, "Iceland is expensive for dining out."], ["Mid-range hotel", 280, "day", 2, ""], ["Glacier hike or ice cave tour", 400, "trip", 3, ""], ["Super jeep northern lights tour", 420, "trip", 3, "Small group, goes further from the lights."], ["Countryside aurora hotel", 550, "day", 3, "For example a lodge with a wake-up call."]]
+  },
+  switzerland: {
+    plan: [["Hike Mannlichen to Kleine Scheidegg", "Easy panorama trail facing the Eiger, Monch and Jungfrau."], ["First to Bachalpsee", "About an hour each way to the lake."], ["Schynige Platte to First ridge hike", "A full day, roughly 16 km; start early."], ["Oeschinensee above Kandersteg", "Gondola up, then a loop above the lake."], ["Walk the Lauterbrunnen valley to Trummelbach Falls", "Flat and good for an arrival day."], ["Five Lakes Walk in Zermatt", "Matterhorn reflections on a clear morning."], ["Gornergrat railway and the walk down to Riffelsee", ""], ["Swim or paddle on Lake Brienz", "Iseltwald is the photogenic village."], ["Night in a mountain hut", "Book ahead; dinner and breakfast are included."], ["Boat on Lake Lucerne and Mount Rigi", "A gentler day between big hikes."]],
+    pack: ["Broken-in hiking boots", "Hiking socks", "Rain jacket", "Light down or fleece layer", "Trekking poles", "Daypack with a rain cover", "Sun hat and sunglasses", "Sunscreen", "Refillable water bottle", "Blister plasters", "Swimsuit for the lakes", "Plug adapter (Type J)", "Offline trail maps (SwissTopo app)", "Sleeping bag liner for huts", "Swiss francs for huts and small cafes", "Light gloves and beanie for high passes"],
+    cost: [["Picnic lunches from Coop or Migros", 40, "day", 1, ""], ["Casual meals", 110, "day", 1, ""], ["Schilthorn or First cable car", 180, "trip", 2, "Half price with the Half Fare Card."], ["Trains from Zurich airport, round trip", 200, "trip", 1, "Half price with the Half Fare Card."], ["Mountain hut, dinner and breakfast included", 220, "day", 1, ""], ["Guesthouse or apartment", 230, "day", 1, ""], ["Restaurant dinners", 200, "day", 2, ""], ["Swiss Half Fare Card for two", 300, "trip", 1, "Usually pays for itself within a few days."], ["Mid-range hotel", 380, "day", 2, ""], ["Jungfraujoch railway", 480, "trip", 3, "Cheaper with a pass."], ["Regional pass, Berner Oberland, 6 days", 720, "trip", 2, "Covers most trains, boats and lifts in the region."], ["Luxury mountain hotel", 800, "day", 3, ""]]
+  },
+  scotland: {
+    plan: [["Edinburgh Castle and the Royal Mile", "Book castle tickets ahead in summer."], ["Climb Arthur's Seat", "About an hour up for a view over the city."], ["Round at St Andrews", "The Old Course uses a ballot; the New and Jubilee courses are easier to book."], ["Links golf at Royal Dornoch or North Berwick", "Reserve tee times months ahead."], ["Drive through Glencoe", "Stop at the Three Sisters viewpoint."], ["Isle of Skye: Old Man of Storr and the Quiraing", "Two days is better than one."], ["Loch Ness and Urquhart Castle", ""], ["Distillery tour on Speyside or Islay", "Choose a driver, or book a tour with transport."], ["Glenfinnan Viaduct and the Jacobite steam train", "The train crosses mid-morning and mid-afternoon."], ["Stirling Castle and the Wallace Monument", "An easy day from Edinburgh or Glasgow."]],
+    pack: ["Waterproof jacket", "Waterproof pants", "Layers: fleece and a light sweater", "Waterproof walking shoes", "Golf shoes", "Golf glove and balls", "Golf rain gear and a windproof layer", "Handicap certificate for the big courses", "Midge repellent (Smidge)", "Midge head net for the Highlands", "Travel umbrella", "Plug adapter (Type G)", "Smart-casual outfit for clubhouses", "Daypack", "Sunglasses and sunscreen", "Driving licence for the rental car"],
+    cost: [["Fuel", 25, "day", 1, ""], ["Edinburgh Castle tickets", 55, "trip", 1, ""], ["Distillery tour and tasting", 60, "trip", 1, ""], ["Rental car", 70, "day", 2, "Automatics cost more; book early."], ["Pub meals", 90, "day", 1, ""], ["Car ferry to the islands, round trip", 100, "trip", 2, ""], ["Golf at a local links course", 120, "trip", 1, "Many good courses charge about $60 each."], ["Club hire for a round", 120, "trip", 2, "Saves flying with clubs."], ["Bed and breakfast", 150, "day", 1, ""], ["Restaurant dinners", 180, "day", 2, ""], ["Hotel", 280, "day", 2, ""], ["Castle hotel", 600, "day", 3, ""], ["Golf at Royal Dornoch", 800, "trip", 3, "Summer green fee for two."], ["Golf on the Old Course, St Andrews", 900, "trip", 3, "High-season green fee for two, if you win the ballot."]]
+  }
+};
+const hasClaude = () => !!(window.claude && typeof window.claude.use === "function");
+const getSample = () => hasClaude() ? Promise.race([window.claude.use("sample"), new Promise(r => setTimeout(() => r(null), 8000))]).catch(() => null) : Promise.resolve(null);
+const TIERS = [[0, "All"], [1, "Cheap"], [2, "Mid-range"], [3, "Expensive"]];
+function costIdeaList() {                 // suggested costs, filtered and sorted the way the buttons say
+  const list = (trip.costIdeas || []).filter(c => !trip.costTier || c.tier === trip.costTier);
+  return list.sort((a, b) => (a.total - b.total) * (trip.costDesc ? -1 : 1));
+}
+async function suggestCosts() {
+  if (trip.costOpen) { trip.costOpen = false; return buildForm(); }
+  if (state.busy) return;
+  state.busy = true;
+  try {
+    const item = tripItem(), lib = IDEAS[item.key], days = trip.meta.days;
+    let list = null;
+    const sample = await getSample();
+    if (sample) {
+      tripSay("Asking Claude for typical costs…");
+      try {
+        const place = (item.name + (item.country ? " (" + item.country + ")" : "")).replace(/["\\\n]/g, " ");
+        const v = await sample.json('List 12 typical costs for two people on a ' + days + '-day trip to ' + place + ', from cheap to expensive: lodging at three price levels, food at two, local transport, and activities. '
+          + 'Return only JSON: {"items": [{"title": at most 8 words, "amount": total US dollars for two people for the whole trip as a number, "tier": 1 for cheap, 2 for mid-range or 3 for expensive, "note": one short sentence}]}');
+        if (Array.isArray(v && v.items)) list = v.items.map(x => ({ title: String(x && x.title || "").trim().slice(0, 120), total: Math.round(+(x && x.amount) || 0), tier: [1, 2, 3].includes(+(x && x.tier)) ? +x.tier : 2, note: String(x && x.note || "").slice(0, 160), per: "" })).filter(c => c.title && c.total > 0);
+      } catch (e) { list = null; }
+    }
+    if ((!list || !list.length) && lib) list = lib.cost.map(([title, usd, per, tier, note]) => ({ title, total: per === "day" ? usd * days : usd, tier, note, per: per === "day" ? money(usd) + " a day × " + days + " days" : "" }));
+    if (!list || !list.length) return tripSay(hasClaude() ? "Claude didn't return anything usable. Try again." : "There are no built-in cost suggestions for this place yet.", true);
+    trip.costIdeas = list; trip.costOpen = true; tripSay(""); buildForm();
+  } finally { state.busy = false; }
+}
+async function addCostIdea(c) {
+  const e = validEntry({ kind: "cost", title: c.title, amount: c.total, note: c.note, src: "guide", added: Date.now() }, newId(c.title));
+  try { if (e) await saveEntry(e); buildForm(); } catch (err) { tripSay("Couldn't add that. Try again.", true); }
+}
+function costIdeasPanel() {
+  const chip = (text, on, onclick) => el("button", { class: "chip", type: "button", "aria-pressed": String(on), text, onclick });
+  const have = new Set(trip.entries.filter(e => e.kind === "cost").map(e => norm(e.title)));
+  const rows = costIdeaList().map(c => el("div", { class: "row idea" },
+    el("div", { class: "row-main" }, el("b", { text: c.title }), el("small", { text: [c.per, c.note].filter(Boolean).join(". ") })),
+    el("div", { class: "row-num" }, el("b", { text: money(c.total) }), el("small", { text: TIERS[c.tier][1] })),
+    have.has(norm(c.title)) ? el("span", { class: "fine", text: "Added" }) : el("button", { class: "chip", type: "button", text: "Add", "aria-label": "Add " + c.title, onclick: () => addCostIdea(c) })));
+  return el("div", { class: "ideas", id: "cost-ideas" },
+    el("div", { class: "chips" }, TIERS.map(([t, label]) => chip(label, trip.costTier === t, () => { trip.costTier = t; buildForm(); })),
+      chip(trip.costDesc ? "Most expensive first" : "Cheapest first", false, () => { trip.costDesc = !trip.costDesc; buildForm(); })),
+    rows.length ? rows : el("p", { class: "fine", text: "Nothing at this price level." }),
+    el("p", { class: "fine", text: "Rough estimates for two people in US dollars for a " + trip.meta.days + "-day stay. Check current prices before you count on them." }));
+}
 async function suggest(kind) {
   if (state.busy) return;
   state.busy = true;
-  tripSay(kind === "plan" ? "Asking Claude for ideas…" : "Asking Claude for a packing list…");
   try {
-    const sample = window.claude && typeof window.claude.use === "function"
-      ? await Promise.race([window.claude.use("sample"), new Promise(r => setTimeout(() => r(null), 8000))]) : null;
-    if (!sample) return tripSay("Suggestions need Claude and aren't available in this view.", true);
-    const item = tripItem(), start = parseDay(trip.meta.start);
-    const when = start ? "in " + MONTH_FULL[start.getMonth()] : "at an undecided time of year";
-    const have = trip.entries.filter(e => e.kind === kind).map(e => e.title).slice(0, 40).join("; ").replace(/["\\\n]/g, " ");
-    const place = (item.name + (item.country ? " (" + item.country + ")" : "")).replace(/["\\\n]/g, " ");
-    const prompt = kind === "plan"
-      ? 'Suggest 8 specific things to see or do on a ' + trip.meta.days + '-day trip to ' + place + ' ' + when + '. Favor what is best in that season. Skip anything already listed: ' + (have || "nothing yet")
-        + '. Return only JSON: {"items": [{"title": name of the place or activity, at most 8 words, "note": one practical sentence under 20 words}]}'
-      : 'Write a packing list of 15 items for a ' + trip.meta.days + '-day trip to ' + place + ' ' + when + '. Include weather-specific and destination-specific items, not generic basics like underwear. Skip anything already listed: ' + (have || "nothing yet")
-        + '. Return only JSON: {"items": [{"title": the item, at most 6 words}]}';
-    const v = await sample.json(prompt);
-    const list = Array.isArray(v && v.items) ? v.items.slice(0, kind === "plan" ? 8 : 18) : [];
+    const item = tripItem(), lib = IDEAS[item.key], max = kind === "plan" ? 8 : 18;
+    const have = trip.entries.filter(e => e.kind === kind).map(e => e.title);
+    let list = null, src = "guide";
+    const sample = await getSample();
+    if (sample) {
+      tripSay(kind === "plan" ? "Asking Claude for ideas…" : "Asking Claude for a packing list…");
+      const start = parseDay(trip.meta.start), runs = windowRuns(item, trip.meta);
+      const when = trip.meta.mode === "dates" ? (start ? "in " + MONTH_FULL[start.getMonth()] : "at an undecided time of year") : runs.length ? "some time in " + runText(runs) : "at an undecided time of year";
+      const skip = have.slice(0, 40).join("; ").replace(/["\\\n]/g, " ");
+      const place = (item.name + (item.country ? " (" + item.country + ")" : "")).replace(/["\\\n]/g, " ");
+      const prompt = kind === "plan"
+        ? 'Suggest 8 specific things to see or do on a ' + trip.meta.days + '-day trip to ' + place + ' ' + when + '. Favor what is best in that season. Skip anything already listed: ' + (skip || "nothing yet")
+          + '. Return only JSON: {"items": [{"title": name of the place or activity, at most 8 words, "note": one practical sentence under 20 words}]}'
+        : 'Write a packing list of 15 items for a ' + trip.meta.days + '-day trip to ' + place + ' ' + when + '. Include weather-specific and destination-specific items, not generic basics like underwear. Skip anything already listed: ' + (skip || "nothing yet")
+          + '. Return only JSON: {"items": [{"title": the item, at most 6 words}]}';
+      try { const v = await sample.json(prompt); if (Array.isArray(v && v.items) && v.items.length) { list = v.items; src = "claude"; } } catch (e) { list = null; }
+    }
+    if (!list && lib) {
+      const seen = new Set(have.map(norm));
+      list = lib[kind].map(x => Array.isArray(x) ? { title: x[0], note: x[1] } : { title: x }).filter(x => !seen.has(norm(x.title)));
+      if (!list.length) return tripSay("Every built-in suggestion for this trip is already on your list.");
+    }
+    if (!list) return tripSay(hasClaude() ? "That didn't work. Try again in a minute." : "There are no built-in suggestions for this place yet.", true);
     let n = 0;
-    for (const x of list) {
+    for (const x of list.slice(0, max)) {
       const title = typeof x === "string" ? x : String(x && x.title || "");
-      const e = validEntry({ kind, title, note: x && typeof x.note === "string" ? x.note : "", day: 0, src: "claude", added: Date.now() + n }, newId(title));
+      const e = validEntry({ kind, title, note: x && typeof x.note === "string" ? x.note : "", day: 0, src, added: Date.now() + n }, newId(title));
       if (e) { await saveEntry(e); n++; }
     }
-    tripSay(n ? "Added " + n + (kind === "plan" ? " ideas. Move the ones you like onto a day." : " items.") : "Claude didn't return anything usable. Try again.", !n);
+    tripSay(n ? "Added " + n + (kind === "plan" ? (n === 1 ? " idea" : " ideas") + ". Move the ones you like onto a day." : n === 1 ? " item." : " items.") : "Nothing usable came back. Try again.", !n);
   } catch (e) { tripSay("That didn't work. Try again in a minute.", true); }
   finally { state.busy = false; }
 }
