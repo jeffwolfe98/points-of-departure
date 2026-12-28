@@ -247,6 +247,12 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 #past-list .row { flex-wrap: nowrap; align-items: center; }
 #past-list .row-main { flex: 1; min-width: 0; }
 #past-list .row-num { flex: none; width: auto; text-align: right; }
+.award { border-top: 1px solid var(--s1, #d5ddd6); margin-top: 4px; padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.award h4 { margin: 0; font: 700 11px/1.2 var(--font-display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.award .arow { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.award .arow b { white-space: nowrap; }
+.award .cover { font-size: 13px; font-weight: 600; color: var(--forest); }
+.award .cover.short { color: #9a5b12; }
 .beenmap { background: var(--forest); border-radius: 22px; padding: 16px 16px 10px; color: var(--on-forest); }
 .beenmap canvas { display: block; width: 100%; aspect-ratio: 2.6 / 1; }
 .beenmap .counts { display: flex; gap: 22px; font: 700 11px/1.2 var(--font-display); letter-spacing: .12em; text-transform: uppercase; color: var(--on-forest-muted); }
@@ -741,6 +747,7 @@ function card(item, a) {
   if (item.example) pills.append(el("span", { class: "pill pex", text: "Example" }));
   if (!item.example) info.append(el("button", { class: "btn-plan", type: "button", text: "Plan this trip", onclick: () => openTrip(item.id) }));
   if (item.source === "claude") info.append(el("p", { class: "fine", text: "Season guide written by Claude. Check dates before booking." }));
+  const award = awardBlock(item); if (award) info.append(award);
 
   const cal = el("div", { class: "dest-cal" + (state.months.length ? " has-sel" : "") });
   if (item.exp.length) {
@@ -934,6 +941,7 @@ function subscribeStore() {
     state.wallet = snap.docs.map(d => validWallet(d.data(), d.id)).filter(Boolean);
     state.walletReady = true;
     renderWallet();
+    if (state.view === "wish" && !trip.id) render();
     if (trip.id && trip.tab === "budget") refreshTripBody();
   }, () => {});
   db.collection("past").onSnapshot(snap => {
@@ -1071,6 +1079,45 @@ function startShared(hid) {
   subscribeStore();
 }
 
+
+
+/* ---------- typical award prices (points per person, one way, long-haul flight from the US West Coast) ----------
+   Reference figures gathered December 2026 from published award charts and recent reports. They are not live prices. */
+const EUROPE_AWARD = { biz: [55000, 80000], econ: [25000, 35000], program: "Atmos Rewards (Alaska)", alt: "Amex Membership Rewards",
+  how: "Business: Atmos on Condor or Aer Lingus runs about 55,000 to 70,000; Amex points moved to Air France-KLM Flying Blue start at 60,000 and drop to 45,000 in monthly promos, plus roughly $300 in fees. Busy dates cost more.",
+  hop: "Connecting flights inside Europe in economy: about 7,500 Atmos points each." };
+const AWARDS = {
+  japan: { biz: [60000, 75000], econ: [35000, 40000], program: "Atmos Rewards (Alaska)", alt: "",
+    how: "Business: Atmos on Japan Airlines from the West Coast is 60,000 at the saver price and up to about 75,000, plus about $56. Seats are released unevenly, so look early.",
+    hop: "Domestic flights in Japan in economy: about 7,500 Atmos points each." },
+  iceland: { biz: [104000, 104000], econ: [27500, 32000], program: "Atmos Rewards (Alaska)", alt: "",
+    how: "Icelandair flies Portland to Reykjavik. Economy with Atmos runs 27,500 to 32,000 plus about $100 to $140. Its Saga business seat was seen at 104,000 and is often not bookable with Atmos points, so this is the one trip where economy or paying cash for Saga may be the better buy.",
+    hop: "" },
+  switzerland: EUROPE_AWARD, scotland: EUROPE_AWARD
+};
+const TRAVELERS = 2;
+function awardBlock(item) {
+  const a = AWARDS[item.key];
+  if (!a) return null;
+  const range = r => r[0] === r[1] ? "about " + pts(r[0]) : pts(r[0]) + " – " + pts(r[1]);
+  const rt = r => r.map(v => v * 2 * TRAVELERS);
+  const box = el("div", { class: "award" }, el("h4", { text: "Typical points cost from " + (state.home || "the West Coast") }),
+    el("div", { class: "arow" }, el("span", { text: "Business, one way, each" }), el("b", { text: range(a.biz) })),
+    el("div", { class: "arow" }, el("span", { text: "Business, round trip for " + TRAVELERS }), el("b", { text: range(rt(a.biz)) })),
+    el("div", { class: "arow" }, el("span", { text: "Economy, round trip for " + TRAVELERS }), el("b", { text: range(rt(a.econ)) })));
+  if (state.walletReady) {
+    const have = n => { const w = state.wallet.find(x => norm(x.name) === norm(n)); return w ? w.balance : 0; };
+    const main = have(a.program), extra = a.alt ? have(a.alt) : 0, need = rt(a.biz);
+    let text, short = false;
+    if (main >= need[1]) text = "Your " + pts(main) + " " + a.program + " points cover business for " + TRAVELERS + " even at the high price.";
+    else if (main >= need[0]) text = "Your " + pts(main) + " " + a.program + " points cover business for " + TRAVELERS + " at the low price, not the high one.";
+    else if (main + extra >= need[0]) text = "Business for " + TRAVELERS + " works at the low price if you combine " + a.program + " (" + pts(main) + ") with " + a.alt + " (" + pts(extra) + ") on separate tickets.";
+    else { short = true; text = "Business for " + TRAVELERS + " is short by " + pts(need[0] - main - extra) + " points at the low price. Economy needs " + pts(rt(a.econ)[0]) + "."; }
+    box.append(el("p", { class: "cover" + (short ? " short" : ""), text }));
+  }
+  box.append(el("p", { class: "fine", text: a.how + (a.hop ? " " + a.hop : "") }), el("p", { class: "fine", text: "Typical prices checked December 2026, not live. Confirm on the airline's site before moving points." }));
+  return box;
+}
 
 /* ---------- past trips: where we've been ---------- */
 const LS_PAST = "ptp.past.v1";
