@@ -213,8 +213,17 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .fld input:focus, .fld select:focus { border-color: var(--forest); outline: none; }
 .hero .fld { flex: 0 1 180px; }
 .hero .fld span { color: var(--on-forest-muted); }
-.hero .fld input { background: var(--forest-2); color: var(--on-forest); color-scheme: dark; }
-.hero .fld input:focus { border-color: var(--gold); }
+.hero .fld input, .hero .fld select { background: var(--forest-2); color: var(--on-forest); color-scheme: dark; }
+.hero .fld input:focus, .hero .fld select:focus { border-color: var(--gold); }
+.fld input[type="date"], .fld input[type="time"] { -webkit-appearance: none; appearance: none; display: block; text-align: left; line-height: 20px; }
+.fld input::-webkit-date-and-time-value { text-align: left; min-height: 20px; }
+.modes { display: flex; gap: 6px; flex-wrap: wrap; }
+.modes button { border: 1px solid var(--on-forest-muted); background: none; color: var(--on-forest); border-radius: 999px; padding: 9px 14px; font: 700 11px/1.2 var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+.modes button[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+.hero .toggle { background: var(--forest-2); color: var(--on-forest); align-self: flex-start; }
+.hero .toggle input { width: 18px; height: 18px; accent-color: var(--gold); }
+.when-line { font-size: 13px; color: var(--muted); }
+.deal { background: var(--warn-bg); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
 .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px; }
 .tabs button { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 10px 16px; font: 700 11px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; }
 .tabs button[aria-selected="true"] { background: var(--forest); color: var(--on-forest); border-color: var(--forest); }
@@ -747,6 +756,13 @@ function card(item, a) {
   if (item.example) pills.append(el("span", { class: "pill pex", text: "Example" }));
   if (!item.example) info.append(el("button", { class: "btn-plan", type: "button", text: "Plan this trip", onclick: () => openTrip(item.id) }));
   if (item.source === "claude") info.append(el("p", { class: "fine", text: "Season guide written by Claude. Check dates before booking." }));
+  if (!item.example) {
+    const tm = db ? (state.tripMeta || {})[item.id] : (lsGet(lsTripKey(item.id), null) || {}).meta && validMeta(lsGet(lsTripKey(item.id), {}).meta);
+    const when = tm ? whenText(item, tm) : "";
+    if (when) info.append(el("p", { class: "when-line", text: when + (tm.alert ? " · deal alerts on" : "") }));
+    for (const d of (state.deals || []).filter(x => x.trip === item.id))
+      info.append(el("p", { class: "deal" }, el("strong", { text: "Deal: " }), d.text + (d.found ? " (found " + fmtDate(parseDay(d.found), { month: "short", day: "numeric" }) + ")" : "")));
+  }
   const award = awardBlock(item); if (award) info.append(award);
 
   const cal = el("div", { class: "dest-cal" + (state.months.length ? " has-sel" : "") });
@@ -952,9 +968,19 @@ function subscribeStore() {
   }, () => {});
   db.collection("settings").onSnapshot(snap => {                 // the home airport is shared, so both partners see the same one
     if (snap.metadata.fromCache && snap.empty) return;
+    const chk = snap.docs.find(x => x.id === "dealcheck"), at = chk && chk.data() && parseDay(String(chk.data().at || "").slice(0, 10));
+    if (at && String(at) !== String(state.dealCheck)) { state.dealCheck = at; if (trip.id) refreshTripHead(); }
     const d = snap.docs.find(x => x.id === "home"), code = d && d.data() && String(d.data().code || "").toUpperCase();
     if (!/^[A-Z]{3}$/.test(code || "") || code === state.home) return;
     state.home = code; saveSettings(); render();
+  }, () => {});
+  db.collection("trips").onSnapshot(snap => {                    // when each trip can happen, shown on its wishlist card
+    state.tripMeta = {}; snap.docs.forEach(d => { state.tripMeta[d.id] = validMeta(d.data()); });
+    if (state.view === "wish" && !trip.id) render();
+  }, () => {});
+  db.collection("deals").onSnapshot(snap => {
+    state.deals = snap.docs.map(d => validDeal(d.data(), d.id)).filter(Boolean);
+    if (state.view === "wish" && !trip.id) render();
   }, () => {});
 }
 
@@ -1244,7 +1270,59 @@ const lsTripKey = id => "ptp.trip.v1." + id;
 const tripItem = () => state.items.find(i => i.id === trip.id) || { name: "Trip", exp: [] };
 function parseDay(s) { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
 const fmtDate = (d, opt) => d.toLocaleDateString("en-US", opt || { weekday: "short", month: "short", day: "numeric" });
-function validMeta(d) { return { start: parseDay(d && d.start) ? d.start : "", days: Math.max(1, Math.min(30, parseInt(d && d.days) || 7)) }; }
+const MODES = [["peak", "Flexible in peak season"], ["months", "Between months"], ["dates", "Exact dates"]];
+function validMeta(d) {
+  d = d || {};
+  const start = parseDay(d.start) ? d.start : "", days = Math.max(1, Math.min(30, parseInt(d.days) || 7));
+  const mo = v => { const n = parseInt(v); return n >= 0 && n <= 11 ? n : null; };
+  return { start, days, daysMax: Math.max(days, Math.min(30, parseInt(d.daysMax) || days)),
+    mode: MODES.some(m => m[0] === d.mode) ? d.mode : (start ? "dates" : "peak"), m1: mo(d.m1), m2: mo(d.m2), alert: !!d.alert };
+}
+/* Which months a trip can happen in, from how the couple said they can travel. */
+function peakMonths(item) {
+  const all = [...Array(12).keys()], top = Math.max(0, ...all.map(m => bestAt(item, m).s));
+  return top ? all.filter(m => bestAt(item, m).s === top) : [];
+}
+function monthRuns(ms) {                 // runs of months in a row, wrapping past December
+  const set = new Set(ms); if (!set.size) return []; if (set.size === 12) return [[0, 11]];
+  const runs = [];
+  for (let m = 0; m < 12; m++) if (set.has(m) && !set.has((m + 11) % 12)) { let e = m; while (set.has((e + 1) % 12)) e = (e + 1) % 12; runs.push([m, e]); }
+  return runs;
+}
+const runText = runs => runs.map(([a, b]) => a === b ? MONTH_FULL[a] : MONTH_FULL[a] + " to " + MONTH_FULL[b]).join(", ");
+function monthDefaults(item, meta) {     // the months shown in "Between months" before anyone picks
+  const r = monthRuns(peakMonths(item))[0] || [NOW_M, NOW_M];
+  return [meta.m1 == null ? r[0] : meta.m1, meta.m2 == null ? r[1] : meta.m2];
+}
+function windowRuns(item, meta) {
+  if (meta.mode === "peak") return monthRuns(peakMonths(item));
+  if (meta.mode === "months") { const [a, b] = monthDefaults(item, meta); return [[a, b]]; }
+  const d = parseDay(meta.start); return d ? [[d.getMonth(), d.getMonth()]] : [];
+}
+function nextWindowStart(runs) {         // first day of the soonest window that has not ended
+  let best = null;
+  for (const [a, b] of runs) {
+    let y = now.getFullYear();
+    const end = yy => new Date(yy + (b < a ? 1 : 0), b + 1, 0);
+    if (end(y) < now) y++;
+    const d = new Date(y, a, 1);
+    if (!best || d < best) best = d;
+  }
+  return best;
+}
+const stayText = meta => meta.mode !== "dates" && meta.daysMax > meta.days ? meta.days + " to " + meta.daysMax + " days" : meta.days + (meta.days === 1 ? " day" : " days");
+function whenText(item, meta) {
+  if (meta.mode === "dates") { const d = parseDay(meta.start); return d ? "Exact dates: from " + fmtDate(d, { month: "short", day: "numeric", year: "numeric" }) + ", " + stayText(meta) : ""; }
+  const runs = windowRuns(item, meta); if (!runs.length) return "";
+  return (meta.mode === "peak" ? "Flexible in peak season: " : "Any time from ") + runText(runs) + ", " + stayText(meta);
+}
+function dealBar(item) {                 // what counts as a good deal: the typical low business price
+  const a = AWARDS[item.key]; return a ? a.biz[0] : 0;
+}
+function validDeal(d, id) {
+  if (!d || typeof d.text !== "string" || !d.text.trim() || typeof d.trip !== "string") return null;
+  return { id, trip: d.trip, text: d.text.trim().slice(0, 240), found: parseDay(d.found) ? d.found : "" };
+}
 function validEntry(d, id) {
   if (!d || typeof d.title !== "string" || !d.title.trim() || !["plan", "book", "cost", "pack"].includes(d.kind)) return null;
   return { id, kind: d.kind, title: d.title.trim().slice(0, 120), added: +d.added || 0, note: String(d.note || "").slice(0, 300), src: String(d.src || ""),
@@ -1324,9 +1402,11 @@ function buildTrip() {
     el("section", { class: "hero" },
       el("span", { class: "label", text: "Trip plan" }),
       el("h2", { class: "trip-name", id: "trip-name" }),
-      el("div", { class: "trip-meta" },
-        fld("Start date", el("input", { id: "trip-start", type: "date", onchange: onMeta })),
-        fld("Days", el("input", { id: "trip-days", type: "number", min: "1", max: "30", inputmode: "numeric", onchange: onMeta }))),
+      el("span", { class: "label", text: "When can you go?" }),
+      el("div", { class: "modes", id: "trip-modes", role: "group", "aria-label": "When can you go?" },
+        MODES.map(([k, label]) => el("button", { type: "button", "data-mode": k, text: label, onclick: () => setMode(k) }))),
+      el("div", { class: "trip-meta", id: "trip-when" }),
+      el("label", { class: "toggle", for: "trip-alert" }, el("input", { type: "checkbox", id: "trip-alert", onchange: onMeta }), "Alert us to good deals"),
       el("p", { id: "trip-season" })),
     el("div", { class: "tabs", role: "tablist", "aria-label": "Trip sections" }, TABS.map(([k, label]) => el("button", { type: "button", role: "tab", id: "tab-" + k, text: label, onclick: () => setTab(k) }))),
     el("form", { class: "addbar", id: "trip-form", onsubmit: onTripSubmit }),
@@ -1338,34 +1418,74 @@ function setTab(k) {
   TABS.forEach(([t]) => $("tab-" + t).setAttribute("aria-selected", String(t === trip.tab)));
   buildForm(); refreshTripBody();
 }
+function setMode(k) { if (trip.meta.mode === k) return; trip.meta.mode = k; refreshTripHead(); onMeta(); }   // fill the new fields before reading them back
+function buildWhen(force) {              // the fields under "When can you go?", which depend on the choice
+  const box = $("trip-when"); if (!box) return;
+  const m = trip.meta;
+  if (!force && box.dataset.mode === m.mode) return;
+  box.dataset.mode = m.mode;
+  const monthSel = id => el("select", { id, onchange: onMeta }, MONTH_FULL.map((n, i) => el("option", { value: String(i), text: n })));
+  const days = (id, label) => fld(label, el("input", { id, type: "number", min: "1", max: "30", inputmode: "numeric", onchange: onMeta }));
+  const kids = [];
+  if (m.mode === "dates") kids.push(fld("Start date", el("input", { id: "trip-start", type: "date", onchange: onMeta })), days("trip-days", "Stay, days"));
+  else {
+    if (m.mode === "months") kids.push(fld("From", monthSel("trip-m1")), fld("To", monthSel("trip-m2")));
+    kids.push(days("trip-days", "Shortest stay, days"), days("trip-days-max", "Longest stay, days"));
+  }
+  box.replaceChildren(...kids);
+}
 async function onMeta() {
-  trip.meta = validMeta({ start: $("trip-start").value, days: $("trip-days").value });
+  const cur = trip.meta, v = (id, fallback) => $(id) ? $(id).value : fallback;
+  trip.meta = validMeta({ mode: cur.mode, start: v("trip-start", cur.start), days: v("trip-days", cur.days), daysMax: v("trip-days-max", cur.daysMax),
+    m1: v("trip-m1", cur.m1), m2: v("trip-m2", cur.m2), alert: $("trip-alert") ? $("trip-alert").checked : cur.alert });
   buildForm(); refreshTripHead(); refreshTripBody();
-  try { if (db) await db.doc("trips/" + trip.id).set({ start: trip.meta.start, days: trip.meta.days }); else persistLocalTrip(); }
-  catch (e) { tripSay("Couldn't save the dates. Try again.", true); }
+  const m = trip.meta;
+  try { if (db) await db.doc("trips/" + trip.id).set({ start: m.start, days: m.days, daysMax: m.daysMax, mode: m.mode, m1: m.m1, m2: m.m2, alert: m.alert }); else persistLocalTrip(); }
+  catch (e) { tripSay("Couldn't save that. Try again.", true); }
 }
 function refreshTripHead() {
   if (!$("trip-name")) return;
-  const item = tripItem();
+  const item = tripItem(), m = trip.meta, full = { month: "short", day: "numeric", year: "numeric" };
   $("trip-name").textContent = item.name;
-  if (document.activeElement !== $("trip-start")) $("trip-start").value = trip.meta.start;
-  if (document.activeElement !== $("trip-days")) $("trip-days").value = trip.meta.days;
-  const start = parseDay(trip.meta.start);
-  let text = "Pick a start date to see how the season looks and when award seats go on sale.";
-  if (start) {
-    const m = start.getMonth();
-    text = "";
-    if (item.exp.length) {
-      const b = bestAt(item, m), overall = pick(item, [...Array(12).keys()]);
-      text = MONTH_FULL[m] + " is " + LEVEL_WORD[b.s].toLowerCase() + (b.e ? " for " + b.e.name.toLowerCase() : " here") + ". ";
-      if (b.s < overall.s) text += "The best window is " + overall.e.name.toLowerCase() + ", " + overall.e.window + ". ";
-    }
+  buildWhen();
+  document.querySelectorAll("#trip-modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === m.mode)));
+  const put = (id, val) => { const x = $(id); if (x && document.activeElement !== x) x.value = val; };
+  const [d1, d2] = monthDefaults(item, m);
+  put("trip-start", m.start); put("trip-days", m.days); put("trip-days-max", m.daysMax); put("trip-m1", String(d1)); put("trip-m2", String(d2));
+  $("trip-alert").checked = m.alert;
+  const seats = (start, what) => {
     const open = new Date(start.getFullYear(), start.getMonth(), start.getDate() - 330);
-    const full = { month: "short", day: "numeric", year: "numeric" };
-    text += start < now ? "" : open <= now ? "Award seats for " + fmtDate(start, full) + " are already on sale."
-      : "Most programs release seats for " + fmtDate(start, full) + " around " + fmtDate(open, full) + ", about 330 days ahead.";
+    return start < now ? "" : open <= now ? "Award seats for " + what + " are already on sale. "
+      : "Most programs release seats for " + what + " around " + fmtDate(open, full) + ", about 330 days ahead. ";
+  };
+  let text = "";
+  if (m.mode === "dates") {
+    const start = parseDay(m.start);
+    if (!start) text = "Pick a start date to see how the season looks and when award seats go on sale. ";
+    else {
+      if (item.exp.length) {
+        const b = bestAt(item, start.getMonth()), overall = pick(item, [...Array(12).keys()]);
+        text = MONTH_FULL[start.getMonth()] + " is " + LEVEL_WORD[b.s].toLowerCase() + (b.e ? " for " + b.e.name.toLowerCase() : " here") + ". ";
+        if (b.s < overall.s) text += "The best window is " + overall.e.name.toLowerCase() + ", " + overall.e.window + ". ";
+      }
+      text += seats(start, fmtDate(start, full));
+    }
+  } else {
+    const runs = windowRuns(item, m);
+    if (!runs.length) text = "This place has no season guide yet, so choose Between months or Exact dates. ";
+    else {
+      const top = m.mode === "peak" && item.exp.length ? pick(item, peakMonths(item)) : null;
+      text = (m.mode === "peak" ? "You can go any time in peak season" + (top && top.e ? " for " + top.e.name.toLowerCase() : "") + ": " : "You can go any time from ") + runText(runs) + ", for " + stayText(m) + ". ";
+      const start = nextWindowStart(runs);
+      if (start) text += seats(start, MONTH_FULL[start.getMonth()] + " " + start.getFullYear());
+    }
   }
-  $("trip-season").textContent = text;
+  if (m.alert) {
+    const bar = dealBar(item);
+    text += "Deal alerts are on" + (bar ? ": a good deal is business class at or under " + pts(bar) + " points each, one way. " : ". ");
+    text += state.dealCheck ? "Prices last checked " + fmtDate(state.dealCheck, full) + "." : "The automatic price check is not set up yet, so no alerts will arrive until it is.";
+  }
+  $("trip-season").textContent = text.trim();
 }
 function buildForm() {
   const f = $("trip-form"); if (!f) return;
