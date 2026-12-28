@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#37503f">
+<meta name="apple-mobile-web-app-title" content="Departure">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="apple-touch-icon.png">
+<title>Points of Departure</title>
+<meta name="claude:search" content="A travel wishlist that shows the best time of year to visit each place, for planning flights booked with points. Add destinations, pick the months you can travel, and say whether you are flexible; each place shows a twelve-month season strip, a verdict such as peak or off season, and when award seats usually go on sale. Each place also opens a trip plan with a day-by-day itinerary, bookings with points and cents-per-point value, a budget and a packing list. A points wallet keeps the balance of each rewards program and checks trips against it. A dashboard with a green navigation rail, a dotted world map card showing the next trip, stat tiles and a month strip, in deep green and gold on pale sage; on a phone the navigation is a bottom tab bar. Also a season calendar or best-time-to-go planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;900&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a forest-green navigation rail, a pale sage workspace of rounded cards, one dark map card as the centrepiece.
+   Green intensity = how good a month is. Gold = the action to take. Single light theme by choice. */
+:root {
+  color-scheme: light;
+  --bg: #e3e9e4;
+  --card: #f6f8f5;
+  --ink: #1d2c25;
+  --muted: #5d6f65;
+  --line: #d3dcd5;
+  --forest: #37503f;
+  --forest-2: #46614f;
+  --on-forest: #eef3ee;
+  --on-forest-muted: #aec3b5;
+  --gold: #dfa92f;
+  --gold-ink: #33260a;
+  --s0: #dde5df;
+  --s1: #bcd6c2;
+  --s2: #6ea684;
+  --s3: #1f4a37;
+  --warn-bg: #f4e4b4;
+  --font-display: "Red Hat Display", "Avenir Next", "Segoe UI", sans-serif;
+  --font-body: "Red Hat Text", "Avenir Next", "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 400 15px/1.45 var(--font-body); font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+.label { font: 700 11px/1.2 var(--font-display); letter-spacing: .12em; text-transform: uppercase; }
+[hidden] { display: none !important; }
+
+.app { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; padding: 14px; max-width: 1320px; margin: 0 auto; align-items: start; }
+.main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+/* Navigation rail */
+.side { background: var(--forest); color: var(--on-forest); border-radius: 22px; padding: 20px 14px; display: flex; flex-direction: column; gap: 22px; position: sticky; top: 14px; min-height: calc(100vh - 28px); }
+.brand { display: flex; gap: 10px; align-items: center; padding: 0 6px; }
+.logo { flex: none; width: 66px; height: auto; overflow: visible; }
+.logo text { font: 700 70px/1 var(--font-display); fill: var(--on-forest); }
+.brand h1 { font: 700 15px/1.15 var(--font-display); }
+.brand p { color: var(--on-forest-muted); font-size: 12px; }
+.nav { display: flex; flex-direction: column; gap: 4px; }
+.nav button, .tabbar button { display: flex; align-items: center; gap: 10px; background: none; border: 0; border-radius: 12px; padding: 11px 12px; color: var(--on-forest-muted); font: 700 12px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; text-align: left; }
+.nav button:hover { color: var(--on-forest); }
+.nav button[aria-current="page"] { background: var(--card); color: var(--forest); }
+.nav svg, .tabbar svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding: 0 6px; }
+.side-foot .label { color: var(--on-forest-muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--on-forest-muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 13px; height: 13px; border-radius: 4px; display: inline-block; border: 1px solid rgba(255,255,255,.25); }
+.tabbar { display: none; }
+
+/* Search bar */
+.topbar, .addbar { background: var(--card); border-radius: 22px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.search { display: flex; gap: 8px; flex-wrap: wrap; }
+.pillfield { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid transparent; border-radius: 12px; padding: 0 12px; height: 46px; min-width: 0; flex: 0 1 190px; }
+.pillfield.grow { flex: 1 1 240px; }
+.pillfield:focus-within { border-color: var(--forest); }
+.pillfield span { font: 700 10px/1 var(--font-display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); flex: none; }
+.pillfield input { border: 0; background: none; outline: none; min-width: 0; width: 100%; height: 100%; }
+#home-code { text-transform: uppercase; }
+.btn-gold { background: var(--gold); color: var(--gold-ink); border: 0; border-radius: 12px; padding: 0 24px; height: 46px; font: 700 12px/1 var(--font-display); letter-spacing: .12em; text-transform: uppercase; }
+.btn-gold.small { height: 36px; padding: 0 14px; font-size: 11px; }
+.btn-gold:disabled { opacity: .55; cursor: default; }
+.months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }
+.months button { border: 1px solid transparent; background: var(--bg); border-radius: 12px; padding: 8px 0 7px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.months button b { font: 700 11px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; }
+.months button small { font-size: 11px; line-height: 1; color: var(--muted); }
+.months button:hover { border-color: var(--forest); }
+.months button[aria-pressed="true"] { background: var(--forest); color: var(--on-forest); }
+.months button[aria-pressed="true"] small { color: var(--on-forest-muted); }
+.months button.is-flex { border: 1px dashed var(--forest); }
+.months button.is-now b::after { content: " •"; color: var(--gold); }
+.opts { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; }
+.toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; background: var(--bg); border-radius: 999px; padding: 6px 12px 6px 8px; cursor: pointer; }
+.toggle input { width: 16px; height: 16px; accent-color: var(--forest); margin: 0; }
+.linkish { background: none; border: 0; padding: 0; color: var(--forest); text-decoration: underline; font-size: 13px; text-align: left; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chips .label { color: var(--muted); margin-right: 4px; }
+.chip { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; font-size: 13px; }
+.chip:hover { border-color: var(--forest); }
+.status { font-size: 13px; color: var(--muted); }
+.status:empty { display: none; }
+.status.is-error { color: #8a3b12; }
+.fine { font-size: 13px; color: var(--muted); }
+
+/* Dashboard */
+.pagehead h2 { font: 700 13px/1.2 var(--font-display); letter-spacing: .14em; text-transform: uppercase; }
+.pagehead p { color: var(--muted); font-size: 13px; }
+.dash { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 14px; align-items: stretch; }
+.hero { background: var(--forest); color: var(--on-forest); border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.hero .label { color: var(--gold); }
+.hero h2 { font: 700 19px/1.25 var(--font-display); text-wrap: balance; }
+.hero p { color: var(--on-forest-muted); max-width: 65ch; }
+.hero-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.hero-top b { font: 700 14px/1.2 var(--font-display); }
+.hero-map { display: flex; flex-direction: column; }
+.hero-map canvas { display: block; width: 100%; aspect-ratio: 2.6 / 1; margin-top: -18px; }
+.route { position: relative; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.route .end { display: flex; flex-direction: column; gap: 2px; }
+.route .end:last-child { text-align: right; }
+.route .big { font: 500 clamp(30px, 5vw, 46px)/1 var(--font-display); letter-spacing: .02em; text-transform: uppercase; }
+.route .small { color: var(--on-forest-muted); font: 700 10px/1.2 var(--font-display); letter-spacing: .14em; text-transform: uppercase; }
+.route .mid { text-align: center; color: var(--on-forest-muted); font: 700 10px/1.2 var(--font-display); letter-spacing: .14em; text-transform: uppercase; }
+.route .mid b { display: block; color: var(--gold); font: 500 clamp(26px, 4vw, 38px)/1 var(--font-display); letter-spacing: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px 14px; }
+.facts div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.facts span { color: var(--on-forest-muted); font: 700 10px/1.2 var(--font-display); letter-spacing: .14em; text-transform: uppercase; }
+.facts b { font: 500 14px/1.25 var(--font-body); }
+.hero-foot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.hero-foot .strip { flex: 1 1 220px; }
+.hero .cell { height: 10px; border-radius: 5px; background: rgba(255,255,255,.1); }
+.hero .cell.s1 { background: rgba(255,255,255,.28); }
+.hero .cell.s2 { background: rgba(255,255,255,.6); }
+.hero .cell.s3 { background: #fff; }
+.hero .cell.now { box-shadow: 0 0 0 2px var(--forest), 0 0 0 4px var(--gold); }
+.tiles4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.tile4 { background: var(--card); border: 0; border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0; }
+.tile4.dark { background: var(--forest); color: var(--on-forest); }
+.tile4 .label { color: var(--muted); }
+.tile4.dark .label { color: var(--on-forest-muted); }
+.tile4 b { font: 500 clamp(24px, 3vw, 32px)/1.05 var(--font-display); overflow-wrap: anywhere; }
+.tile4 small { font-size: 12px; color: var(--muted); }
+.tile4.dark small { color: var(--on-forest-muted); }
+.bars { margin-top: auto; display: flex; align-items: flex-end; gap: 3px; height: 44px; }
+.bars i { flex: 1; background: var(--s1); border-radius: 3px 3px 0 0; min-height: 2px; }
+.bars i.on { background: var(--gold); }
+.seg { margin-top: auto; display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--forest-2); }
+.seg i { background: var(--gold); min-width: 2px; }
+.seg i:nth-child(2n) { background: #f1d48a; }
+.seg i:nth-child(3n) { background: var(--on-forest-muted); }
+.mrow { background: var(--card); border-radius: 18px; padding: 12px 16px; display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; }
+.mrow > div { min-width: 0; }
+.mrow b { font: 700 15px/1.2 var(--font-display); display: block; overflow-wrap: anywhere; }
+.mrow small { color: var(--muted); font-size: 13px; }
+.m-name { flex: 1 1 150px; }
+.m-why { flex: 2 1 190px; }
+.m-go { flex: 0 0 76px; text-align: right; }
+
+/* Wishlist */
+.listhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 0 4px; }
+.listhead h2 { font: 700 13px/1.2 var(--font-display); letter-spacing: .14em; text-transform: uppercase; }
+.listhead span { color: var(--muted); font-size: 13px; }
+.banner { background: var(--warn-bg); border-radius: 14px; padding: 10px 14px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 14px; }
+.banner button { background: var(--forest); color: var(--on-forest); border: 0; border-radius: 10px; padding: 8px 14px; font-weight: 700; font-size: 13px; }
+.list { display: flex; flex-direction: column; gap: 12px; }
+.dest { background: var(--card); border-radius: 22px; padding: 18px; display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 14px 22px; }
+.dest.is-off { opacity: .72; }
+.dest-info { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dest-title { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.dest-title h3 { font: 700 22px/1.1 var(--font-display); overflow-wrap: anywhere; }
+.dest-title small { display: block; color: var(--muted); font: 500 13px/1.3 var(--font-body); margin-top: 3px; }
+.remove { background: none; border: 1px solid var(--line); border-radius: 50%; width: 28px; height: 28px; line-height: 1; flex: none; color: var(--muted); }
+.remove:hover { border-color: var(--ink); color: var(--ink); }
+.pill { align-self: flex-start; flex: none; border-radius: 999px; padding: 5px 11px; font: 700 10px/1.2 var(--font-display); letter-spacing: .12em; text-transform: uppercase; }
+.pill.p3 { background: var(--s3); color: var(--on-forest); }
+.pill.p2 { background: var(--s2); color: #0d2118; }
+.pill.p1 { background: var(--warn-bg); color: var(--gold-ink); }
+.pill.p0 { background: var(--s0); color: var(--muted); }
+.pill.pex { background: none; border: 1px dashed var(--muted); color: var(--muted); }
+.mrow .pill { align-self: center; }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.why { font-size: 14px; }
+.why strong { font-weight: 700; }
+.dest-cal { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.strip { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
+.mletters span { text-align: center; font: 700 10px/1 var(--font-display); color: var(--muted); letter-spacing: .05em; }
+.mletters span.sel { color: var(--ink); }
+.cell { height: 22px; border-radius: 6px; background: var(--s0); }
+.cell.s1 { background: var(--s1); }
+.cell.s2 { background: var(--s2); }
+.cell.s3 { background: var(--s3); }
+.has-sel .cell { opacity: .38; }
+.has-sel .cell.sel { opacity: 1; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--gold); }
+.has-sel .cell.flex { opacity: .85; outline: 2px dashed var(--gold); outline-offset: 1px; }
+.exp { display: flex; flex-direction: column; gap: 5px; }
+.exp-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.exp-head b { font: 700 14px/1.2 var(--font-display); }
+.exp-head span { font-size: 13px; color: var(--muted); }
+.exp p { font-size: 13px; color: var(--muted); max-width: 70ch; }
+.empty { background: var(--card); border-radius: 22px; padding: 22px; color: var(--muted); }
+.toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--on-forest); border-radius: 12px; padding: 10px 14px; display: flex; gap: 14px; align-items: center; font-size: 14px; max-width: calc(100% - 32px); z-index: 5; }
+.toast button { background: none; border: 0; color: var(--gold); font-weight: 700; text-decoration: underline; }
+.btn-plan { align-self: flex-start; background: none; border: 2px solid var(--gold); border-radius: 10px; padding: 8px 12px; font: 700 11px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; }
+.btn-plan:hover { background: var(--gold); color: var(--gold-ink); }
+
+/* Trip plan and wallet */
+.back { align-self: flex-start; background: none; border: 0; padding: 4px 0; font-weight: 700; color: var(--forest); }
+.hero .trip-name { font: 500 clamp(30px, 6vw, 46px)/1 var(--font-display); text-transform: uppercase; letter-spacing: .02em; overflow-wrap: anywhere; }
+.trip-meta { display: flex; gap: 12px; flex-wrap: wrap; }
+.fld { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 130px; }
+.fld.wide { flex: 3 1 220px; }
+.fld span { font: 700 10px/1.2 var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.fld input, .fld select { background: var(--bg); border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; font-size: 15px; min-width: 0; width: 100%; height: 42px; }
+.fld input:focus, .fld select:focus { border-color: var(--forest); outline: none; }
+.hero .fld { flex: 0 1 180px; }
+.hero .fld span { color: var(--on-forest-muted); }
+.hero .fld input { background: var(--forest-2); color: var(--on-forest); color-scheme: dark; }
+.hero .fld input:focus { border-color: var(--gold); }
+.tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px; }
+.tabs button { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 10px 16px; font: 700 11px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; }
+.tabs button[aria-selected="true"] { background: var(--forest); color: var(--on-forest); border-color: var(--forest); }
+.frow { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+.frow .btn-gold { height: 42px; }
+.block { background: var(--card); border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; }
+.block-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 8px; }
+.block-head h3 { font: 700 16px/1.2 var(--font-display); }
+.block-head span { font-size: 13px; color: var(--muted); }
+.block > p { font-size: 13px; color: var(--muted); }
+.row { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.row-main { flex: 1 1 200px; min-width: 0; }
+.row-main b { font-weight: 700; overflow-wrap: anywhere; }
+.row-main small { display: block; color: var(--muted); font-size: 13px; }
+.row-time { font: 700 13px/1 var(--font-display); color: var(--forest); min-width: 44px; }
+.row select { background: var(--bg); border: 0; border-radius: 8px; padding: 6px 8px; font-size: 13px; }
+.row a { font-size: 13px; color: var(--forest); }
+.row-num { text-align: right; font-size: 14px; }
+.row-num small { display: block; color: var(--muted); font-size: 12px; }
+.row.is-done b { text-decoration: line-through; color: var(--muted); }
+.row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--forest); flex: none; }
+.bal { background: var(--bg); border: 1px solid transparent; border-radius: 10px; padding: 8px 10px; width: 130px; text-align: right; font: 700 16px/1.2 var(--font-display); }
+.bal:focus { border-color: var(--forest); outline: none; }
+#wallet .listhead { padding: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.tile { background: var(--card); border-radius: 22px; padding: 16px 18px; }
+.tile b { display: block; font: 500 28px/1.1 var(--font-display); }
+.tile span { font-size: 13px; color: var(--muted); }
+
+.gate { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.gate-card { background: var(--card); border-radius: 22px; padding: 26px; width: min(430px, 100%); display: flex; flex-direction: column; gap: 16px; }
+.gate-card form, #gate-house { display: flex; flex-direction: column; gap: 12px; }
+.gate .brand { padding: 0; }
+.gate .logo text { fill: var(--forest); }
+.gate .brand h1 { font-size: 20px; }
+.gate .brand p { color: var(--muted); }
+.gate .fld { flex: none; }
+.account { font-size: 13px; color: var(--muted); display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; padding: 0 4px; }
+.account b { color: var(--ink); letter-spacing: .08em; }
+@media (max-width: 1080px) { .dash { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) {
+  .app { grid-template-columns: minmax(0, 1fr); padding: 12px 12px 86px; }
+  .side { position: static; min-height: 0; padding: 12px 14px; }
+  .side .nav, .side-foot { display: none; }
+  .tabbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; position: fixed; left: 12px; right: 12px; bottom: 12px; background: var(--forest); border-radius: 20px; padding: 6px; z-index: 4; box-shadow: 0 6px 22px rgba(20, 40, 30, .28); }
+  .tabbar button { flex-direction: column; gap: 5px; padding: 9px 4px 8px; font-size: 10px; text-align: center; border-radius: 14px; }
+  .tabbar button[aria-current="page"] { background: var(--card); color: var(--forest); }
+  .toast { bottom: 92px; }
+  .months { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .dest { grid-template-columns: minmax(0, 1fr); }
+  .pillfield { flex: 1 1 100%; }
+  .search .btn-gold { flex: 1 1 100%; }
+  .m-go { text-align: left; flex: 1 1 60px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="gate" id="gate" hidden>
+  <div class="gate-card">
+    <div class="brand"><svg class="logo" viewBox="0 0 134 80" role="img" aria-label="PD monogram with a dotted route">
+        <text x="2" y="70">P</text><text x="62" y="70">D</text>
+        <circle cx="52" cy="64" r="6" fill="var(--gold)"/>
+        <path d="M52 52 Q70 -22 119 13" fill="none" stroke="var(--gold)" stroke-width="4" stroke-dasharray="1 9.500" stroke-linecap="round"/>
+        <circle cx="121" cy="15" r="5" fill="var(--gold)"/><circle cx="121" cy="15" r="10.500" fill="none" stroke="var(--gold)" stroke-width="2.600"/>
+      </svg>
+      <div><h1>Points of Departure</h1><p>Go when it's best</p></div>
+    </div>
+    <form id="gate-auth">
+      <p class="fine">Sign in to your shared planner. New here? Type an email and a password, then choose Create account.</p>
+      <label class="fld"><span>Email</span><input id="gate-email" type="email" autocomplete="username" required></label>
+      <label class="fld"><span>Password</span><input id="gate-pass" type="password" autocomplete="current-password" minlength="6" required></label>
+      <div class="frow"><button class="btn-gold" type="submit">Sign in</button><button class="btn-plan" type="button" id="gate-signup" style="height:42px">Create account</button></div>
+    </form>
+    <div id="gate-house" hidden>
+      <p class="fine">You're signed in. Start a planner for your family, or join the one your partner already started with their family code.</p>
+      <button class="btn-gold" type="button" id="gate-create">Start a new planner</button>
+      <form class="frow" id="gate-join">
+        <label class="fld wide"><span>Family code</span><input id="gate-code" type="text" autocomplete="off" maxlength="14" placeholder="10 letters and numbers"></label>
+        <button class="btn-plan" type="submit" style="height:42px">Join</button>
+      </form>
+      <button class="linkish" type="button" id="gate-out">Sign out</button>
+    </div>
+    <div class="status" id="gate-status" role="status"></div>
+  </div>
+</div>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 134 80" role="img" aria-label="PD monogram with a dotted route">
+        <text x="2" y="70">P</text><text x="62" y="70">D</text>
+        <circle cx="52" cy="64" r="6" fill="var(--gold)"/>
+        <path d="M52 52 Q70 -22 119 13" fill="none" stroke="var(--gold)" stroke-width="4" stroke-dasharray="1 9.500" stroke-linecap="round"/>
+        <circle cx="121" cy="15" r="5" fill="var(--gold)"/><circle cx="121" cy="15" r="10.500" fill="none" stroke="var(--gold)" stroke-width="2.600"/>
+      </svg>
+      <div><h1>Points of Departure</h1><p>Go when it's best</p></div>
+    </div>
+    <nav class="nav" aria-label="Sections"><button type="button" data-view="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg><span>Dashboard</span></button><button type="button" data-view="wish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.2-7-11a7 7 0 0 1 14 0c0 5.800-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Wishlist</span></button><button type="button" data-view="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M15.500 14.500h2"/></svg><span>Wallet</span></button></nav>
+    <div class="side-foot">
+      <span class="label">Season strip</span>
+      <div class="legend">
+        <span><i style="background:var(--s3)"></i>Peak</span>
+        <span><i style="background:var(--s2)"></i>Good</span>
+        <span><i style="background:var(--s1)"></i>Shoulder</span>
+        <span><i style="background:var(--s0)"></i>Off</span>
+        <span><i style="background:none;border:2px solid var(--gold)"></i>Your months</span>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+   <div class="main" id="home">
+    <form class="topbar" id="add-form">
+      <div class="search">
+        <label class="pillfield" for="home-code"><span>From</span><input id="home-code" type="text" maxlength="3" autocomplete="off" placeholder="Home airport"></label>
+        <label class="pillfield grow" for="dest-input"><span>To</span><input id="dest-input" type="text" autocomplete="off" maxlength="60" placeholder="Add a place, e.g. Kyoto, Swiss Alps, Patagonia"></label>
+        <button class="btn-gold" id="add-btn" type="submit">Add</button>
+      </div>
+      <div class="months" id="months" role="group" aria-label="Months you can travel"></div>
+      <div class="opts">
+        <label class="toggle" for="flexible"><input type="checkbox" id="flexible">Flexible by a month</label>
+        <label class="toggle" for="hide-off"><input type="checkbox" id="hide-off">Hide off season</label>
+        <button class="linkish" id="clear-months" type="button" hidden>Clear months</button>
+        <span class="fine" id="months-note"></span>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="status" id="status" role="status"></div>
+    </form>
+    <div class="banner" id="example-banner" hidden>
+      <span>These four places are examples so you can see how it works. They are not saved.</span>
+      <button type="button" id="keep-examples">Keep these</button>
+    </div>
+
+    <section class="view" id="view-dash">
+      <div class="pagehead"><h2>Dashboard</h2><p id="dash-sub"></p></div>
+      <div class="dash">
+        <section class="hero" id="hero" aria-live="polite"></section>
+        <div class="tiles4" id="tiles"></div>
+      </div>
+      <div class="listhead"><h2>Top matches</h2><button class="linkish" id="see-all" type="button">See the whole wishlist</button></div>
+      <div class="list" id="top-list"></div>
+    </section>
+
+    <section class="view" id="view-wish" hidden>
+      <div class="listhead"><h2 id="list-title">Wishlist</h2><span id="list-sub"></span></div>
+      <div class="list" id="list"></div>
+    </section>
+
+    <section class="view" id="view-wallet" hidden>
+      <section class="addbar" id="wallet" aria-labelledby="wallet-title">
+        <div class="listhead"><h2 id="wallet-title">Points wallet</h2><span id="wallet-total"></span></div>
+        <div id="wallet-list"></div>
+        <form class="frow" id="wallet-form">
+          <label class="fld wide"><span>Add a program</span><input id="wallet-name" type="text" maxlength="50" autocomplete="off" placeholder="e.g. World of Hyatt"></label>
+          <button class="btn-gold" type="submit">Add</button>
+        </form>
+        <div class="chips" id="wallet-chips"></div>
+        <div class="status" id="wallet-status" role="status"></div>
+      </section>
+    </section>
+    <div class="account" id="account" hidden></div>
+   </div>
+   <div class="main" id="trip" hidden></div>
+  </main>
+  <nav class="tabbar" aria-label="Sections"><button type="button" data-view="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg><span>Dashboard</span></button><button type="button" data-view="wish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.2-7-11a7 7 0 0 1 14 0c0 5.800-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Wishlist</span></button><button type="button" data-view="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M15.500 14.500h2"/></svg><span>Wallet</span></button></nav>
+</div>
+<div class="toast" id="toast" hidden><span id="toast-text"></span><button type="button" id="toast-undo">Undo</button></div>
+
+<script>
+"use strict";
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const MONTH_FULL = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+/* Built-in season guide. months = 12 digits Jan..Dec: 3 peak, 2 good, 1 shoulder, 0 off. */
+const GUIDE = [
+  { key:"japan", name:"Japan", country:"Tokyo, Kyoto, Hokkaido", aliases:["tokyo","kyoto","osaka","hokkaido","niseko"],
+    avoid:"Golden Week (29 Apr to 5 May) and mid-August Obon are crowded and expensive. June and July are rainy season.",
+    exp:[["Cherry blossom","002310000000","Late Mar – early Apr","Tokyo and Kyoto usually peak in the last week of March and first week of April. Tohoku and Hokkaido bloom into late April and early May."],
+         ["Autumn leaves","000000000231","Mid Nov – early Dec","Kyoto's maples peak from mid November. Hokkaido and the Alps turn a month earlier."],
+         ["Powder skiing","331000000002","Jan – Feb","Niseko and Hakuba get their deepest, driest snow in January and February."]] },
+  { key:"switzerland", name:"Switzerland", country:"Alps, lakes, cities", aliases:["swiss alps","zermatt","st moritz","st. moritz","interlaken","zurich","lucerne","verbier"],
+    avoid:"Late April to May and November are between seasons: many lifts and mountain hotels close.",
+    exp:[["Skiing","332100000002","Mid Dec – Mar","Snow is most reliable from January to mid March. High resorts such as Zermatt and Saas-Fee run into April."],
+         ["Alpine hiking and lakes","000002332100","Jul – Aug","High trails are clear of snow from late June. September is quieter with stable weather."],
+         ["Christmas markets","000000000013","Late Nov – 23 Dec","Basel, Zurich and Montreux run markets from late November until just before Christmas."]] },
+  { key:"iceland", name:"Iceland", country:"Ring Road, Reykjavik", aliases:["reykjavik"],
+    avoid:"December and January have only 4 to 5 hours of daylight and frequent road closures.",
+    exp:[["Northern lights","233100002332","Oct – Mar","You need dark skies, so September to March. February, March and October balance darkness with drivable roads."],
+         ["Midnight sun and highlands","000023331000","Jun – Aug","Highland roads open from late June. Puffins are on the cliffs from May to mid August."]] },
+  { key:"maldives", name:"Maldives", country:"Indian Ocean", aliases:["male"],
+    avoid:"May to October is the wet monsoon, with rougher seas and more rain, though resort rates drop sharply.",
+    exp:[["Dry season beaches","333210000123","Dec – Apr","Calm seas, low humidity and the clearest water. Christmas and New Year carry the highest rates of the year."],
+         ["Manta rays and whale sharks","000002333320","Jul – Oct","Hanifaru Bay in Baa Atoll has mass manta feeding from June to November."]] },
+  { key:"italy", name:"Italy", country:"Rome, Tuscany, Amalfi", aliases:["rome","florence","venice","amalfi","amalfi coast","tuscany","sicily","milan"],
+    avoid:"August is hot and crowded, and many city restaurants close around Ferragosto (15 Aug).",
+    exp:[["Cities and art","012332102310","Apr – May, Oct","Mild weather for Rome, Florence and Venice. Easter week is very busy."],
+         ["Amalfi and the coast","000133213200","May – Jun, Sep","Warm sea and open ferries without the July and August crush."],
+         ["Tuscany harvest","000000003300","Sep – Oct","Grape harvest runs through September. Truffle and olive season follows in October and November."]] },
+  { key:"greece", name:"Greece", country:"Athens and the islands", aliases:["santorini","mykonos","athens","crete","greek islands"],
+    avoid:"Many island hotels and ferries shut from November to March. July and August are hot and packed.",
+    exp:[["Island hopping","000023223100","Jun, Sep","June and September have warm sea and far thinner crowds than midsummer."],
+         ["Athens and ancient sites","002331002320","Apr – May, Oct","Cool enough to walk the Acropolis at midday. Wildflowers in April."]] },
+  { key:"bali", name:"Bali", country:"Indonesia", aliases:["ubud","indonesia"],
+    avoid:"November to March is wet season, with heavy afternoon downpours and debris on west-coast beaches.",
+    exp:[["Dry season","000233333200","May – Sep","Sunny and less humid. May, June and September are best value; July and August are busiest."]] },
+  { key:"thailand", name:"Thailand", country:"Bangkok, Chiang Mai, islands", aliases:["bangkok","phuket","chiang mai","koh samui","krabi"],
+    avoid:"March to May is very hot, and burning season makes the north smoky from February to April.",
+    exp:[["Cool dry season","332100000023","Nov – Feb","Best for Bangkok, the north and the Andaman coast (Phuket, Krabi)."],
+         ["Gulf islands","133322221000","Feb – Apr","Koh Samui has the opposite pattern to Phuket: dry through summer, wettest October to December."],
+         ["Lantern festivals","000000000030","November","Yi Peng and Loy Krathong fall on the November full moon. Chiang Mai is the place to be."]] },
+  { key:"newzealand", name:"New Zealand", country:"North and South Islands", aliases:["queenstown","auckland","nz"],
+    avoid:"Late December to mid January is local school holidays: book cars and huts well ahead.",
+    exp:[["Summer hiking","333100000123","Dec – Mar","Great Walks season. February and March have the most settled weather."],
+         ["Skiing","000001332000","Jul – Aug","Queenstown and Wanaka ski fields run from late June to early October."],
+         ["Autumn colour","000230000000","Mid Apr – early May","Arrowtown and Central Otago turn gold in the second half of April."]] },
+  { key:"patagonia", name:"Patagonia", country:"Chile and Argentina", aliases:["torres del paine","el chalten","ushuaia"],
+    avoid:"June to August is deep winter: most refugios close and days are short.",
+    exp:[["Trekking season","332100000123","Nov – Mar","Longest days in December and January, but also the strongest wind. March is calmer with autumn colour."]] },
+  { key:"tanzania", name:"Tanzania", country:"Serengeti, Zanzibar", aliases:["serengeti","safari","zanzibar","kenya","masai mara"],
+    avoid:"April and May are the long rains: some camps close and roads flood.",
+    exp:[["Great Migration river crossings","000002333200","Jul – Sep","Herds cross the Mara River in the northern Serengeti from July to September."],
+         ["Calving season","332000000001","Late Jan – Feb","Around half a million wildebeest calves are born on the Ndutu plains, with predators close by."]] },
+  { key:"hawaii", name:"Hawaii", country:"Maui, Kauai, Oahu, Big Island", aliases:["maui","kauai","oahu","honolulu","big island"],
+    avoid:"Christmas to New Year and mid-June to August are the most expensive and hardest for award seats.",
+    exp:[["Best weather and value","001332113310","Apr – May, Sep – Oct","Dry, warm and between the holiday rushes."],
+         ["Humpback whales","333100000012","Jan – Mar","Thousands of humpbacks winter off Maui. Peak sightings are in February."],
+         ["Big-wave surf","320000000033","Nov – Jan","Oahu's North Shore hosts the major surf contests from November to January."]] },
+  { key:"france", name:"France", country:"Paris, Provence, Riviera", aliases:["paris","provence","nice","bordeaux"],
+    avoid:"Many Paris shops and restaurants close for part of August.",
+    exp:[["Paris in spring and autumn","001233113210","May – Jun, Sep","Long evenings and terrace weather without the August closures."],
+         ["Provence lavender","000003310000","Late Jun – mid Jul","Valensole blooms from late June and is cut by late July. Sault, higher up, runs about two weeks later."]] },
+  { key:"peru", name:"Peru", country:"Machu Picchu, Sacred Valley", aliases:["machu picchu","cusco","lima"],
+    avoid:"The Inca Trail closes every February, and January to March is the wettest stretch.",
+    exp:[["Dry season trekking","000133332100","May – Aug","Clear mountain views. Inca Trail permits for June to August sell out months ahead."]] },
+  { key:"norway", name:"Norway", country:"Fjords, Lofoten, Tromsø", aliases:["tromso","tromsø","lofoten","bergen","oslo"],
+    avoid:"November is dark and wet on the coast before the snow settles.",
+    exp:[["Northern lights","333100001233","Late Sep – Mar","Tromsø sits under the aurora oval. February and March add daylight for dog sledding and skiing."],
+         ["Fjords and midnight sun","000023331000","Jun – Aug","Ferries and mountain roads are fully open. The sun does not set above the Arctic Circle until late July."]] },
+  { key:"australia", name:"Australia", country:"Sydney, Reef, Red Centre", aliases:["sydney","melbourne","great barrier reef","cairns","uluru"],
+    avoid:"November to May is stinger and cyclone season in the tropical north.",
+    exp:[["Sydney and the south","332210001233","Nov – Mar","Beach weather. New Year in Sydney needs booking almost a year out."],
+         ["Great Barrier Reef","000012333310","Jun – Oct","Dry season with the best visibility and no stingers. Minke and humpback whales pass through in winter."],
+         ["Uluru and the Red Centre","000133332000","May – Sep","Cool days for walking. Summer highs pass 40°C."]] },
+  { key:"southafrica", name:"South Africa", country:"Cape Town, Kruger", aliases:["cape town","kruger","johannesburg"],
+    avoid:"Cape Town is cold and wet from June to August, exactly when safari is best.",
+    exp:[["Kruger safari","000023333200","Jun – Sep","Dry winter thins the bush and draws animals to waterholes."],
+         ["Cape Town summer","333100000133","Nov – Mar","Long dry days for Table Mountain, beaches and the winelands. Harvest is February and March."],
+         ["Whale watching","000000123320","Sep – Oct","Southern right whales calve close to shore at Hermanus."]] },
+  { key:"portugal", name:"Portugal", country:"Lisbon, Porto, Algarve", aliases:["lisbon","porto","algarve","madeira"],
+    avoid:"August fills the Algarve with European holidaymakers.",
+    exp:[["Lisbon and Porto","001233223310","May – Jun, Sep – Oct","Warm and dry. Lisbon's Santo António street parties run through June; the Douro harvest is in September."],
+         ["Algarve beaches","000012333100","Jun – Sep","Sea is warmest in September."]] },
+  { key:"frenchpolynesia", name:"French Polynesia", country:"Bora Bora, Moorea, Tahiti", aliases:["bora bora","tahiti","moorea"],
+    avoid:"December to March is hot, humid and wet.",
+    exp:[["Dry season lagoons","000133333310","May – Oct","Sunny with trade-wind breezes. July and August are the priciest."],
+         ["Swimming with humpbacks","000000133310","Aug – Oct","Humpbacks shelter in Moorea's waters from late July to early November."]] },
+  { key:"egypt", name:"Egypt", country:"Cairo, Luxor, Nile", aliases:["cairo","luxor","nile"],
+    avoid:"June to August tops 40°C in Luxor and Aswan.",
+    exp:[["Temples and the Nile","333200000233","Oct – Apr","Cool enough for full days at Luxor and Abu Simbel. Christmas and Easter are the busiest weeks."]] },
+  { key:"canada", name:"Canadian Rockies", country:"Banff, Jasper, Whistler", aliases:["banff","jasper","whistler","lake louise","canada"],
+    avoid:"Moraine Lake road is closed from mid October to late May.",
+    exp:[["Turquoise lakes and hiking","000002333100","Jul – mid Sep","Lakes thaw in June and are brightest in July and August. Larches turn gold in the last two weeks of September."],
+         ["Skiing","333200000012","Jan – Mar","Banff's three resorts and Whistler are in full swing. Lake Louise often stays open into May."]] },
+  { key:"spain", name:"Spain", country:"Andalusia, Barcelona, islands", aliases:["barcelona","madrid","seville","mallorca","ibiza","andalusia"],
+    avoid:"Seville and Córdoba regularly pass 40°C in July and August.",
+    exp:[["Cities and Andalusia","002332002320","Apr – May, Oct","Seville's Semana Santa and Feria de Abril fall in spring. Book early for both."],
+         ["Beaches and Balearics","000023323100","Jun, Sep","Warm sea with fewer crowds than July and August."]] },
+  { key:"costarica", name:"Costa Rica", country:"Pacific coast, Arenal", aliases:["arenal","guanacaste"],
+    avoid:"September and October are the wettest months on the Pacific side.",
+    exp:[["Dry season","333310000013","Dec – Apr","Sunny on the Pacific coast and in the highlands. Christmas and Easter weeks book out."],
+         ["Turtle nesting","000000333200","Jul – Oct","Green turtles nest at Tortuguero on the Caribbean coast, peaking in August and September."]] },
+  { key:"morocco", name:"Morocco", country:"Marrakech, Sahara, Atlas", aliases:["marrakech","fes","fez","sahara"],
+    avoid:"Marrakech and the desert are extremely hot from June to August.",
+    exp:[["Cities and desert","013330002331","Mar – May, Oct – Nov","Warm days and cool nights for Marrakech and Sahara camps."]] },
+  { key:"scotland", name:"Scotland", country:"Highlands, Skye, Edinburgh", aliases:["edinburgh","isle of skye","skye","highlands"],
+    avoid:"Midges are at their worst in the Highlands in July and August.",
+    exp:[["Highlands and islands","000133223100","May – Jun, Sep","Long daylight and the driest months, before or after the midges."],
+         ["Edinburgh festivals","000000030000","August","The Fringe and International Festival take over the city for most of August."]] },
+  { key:"turkey", name:"Turkey", country:"Istanbul, Cappadocia, coast", aliases:["istanbul","cappadocia","turkiye","türkiye"],
+    avoid:"July and August are hot inland; winter wind cancels many balloon flights.",
+    exp:[["Cappadocia and Istanbul","001332113310","Apr – May, Sep – Oct","Calm mornings give the most reliable balloon flights, with mild days for walking the valleys."]] },
+  { key:"alaska", name:"Alaska", country:"Denali, Inside Passage", aliases:["denali","anchorage","juneau"],
+    avoid:"Most lodges, tours and the Denali park road shut from mid September to mid May.",
+    exp:[["Wildlife and cruising","000023331000","Jun – Aug","Salmon runs bring bears to Katmai in July. Whales feed in the Inside Passage all summer."]] },
+  { key:"germany", name:"Germany", country:"Bavaria, Berlin, Rhine", aliases:["munich","berlin","bavaria"],
+    avoid:"January to March is grey and cold with little on.",
+    exp:[["Oktoberfest","000000003100","Late Sep – early Oct","Munich's festival starts in mid to late September and ends on the first Sunday of October."],
+         ["Christmas markets","000000000013","Late Nov – 23 Dec","Nuremberg, Dresden and Cologne are the best known."]] }
+];
+const EXAMPLE_KEYS = ["japan","switzerland","tanzania","iceland"];
+
+const now = new Date();
+const NOW_M = now.getMonth();
+const state = { view: "dash", home: "", wallet: [], walletReady: false, items: [], months: [], flexible: false, hideOff: false, ready: false, busy: false, usingExamples: false };
+let db = null;            // set when shared storage is available
+let lastRemoved = null;
+const $ = id => document.getElementById(id);
+
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "text") n.textContent = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) n.append(k);
+  return n;
+}
+const norm = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+
+function fromGuide(g) {
+  return { name: g.name, country: g.country, avoid: g.avoid, source: "guide", key: g.key,
+    exp: g.exp.map(([name, months, window, note]) => ({ name, months, window, note })) };
+}
+function findGuide(text) {
+  const q = norm(text);
+  if (!q) return null;
+  return GUIDE.find(g => norm(g.name) === q || g.aliases.some(a => norm(a) === q))
+      || GUIDE.find(g => q.includes(norm(g.name)) || g.aliases.some(a => q.includes(norm(a))));
+}
+
+/* ---------- season logic ---------- */
+function bestAt(item, m) {
+  let b = { s: 0, e: null, m };
+  for (const e of item.exp) { const v = +e.months[m] || 0; if (v > b.s) b = { s: v, e, m }; }
+  return b;
+}
+const LATE = now.getDate() > 20;      // too late in the month to plan a trip for it
+const until = m => { const k = (m - NOW_M + 12) % 12; return k === 0 && LATE ? 12 : k; };
+function pick(item, months) {            // best month among a set; ties go to the soonest
+  let top = null;
+  for (const m of months) {
+    const b = bestAt(item, m);
+    if (!top || b.s > top.s || (b.s === top.s && until(m) < until(top.m))) top = b;
+  }
+  return top;
+}
+function flexMonths() {
+  if (!state.flexible) return [];
+  const set = new Set();
+  for (const m of state.months) { set.add((m + 1) % 12); set.add((m + 11) % 12); }
+  return [...set].filter(m => !state.months.includes(m));
+}
+function assess(item) {
+  if (!item.exp.length) return { kind: "unknown", score: -1, level: 0 };
+  const overall = pick(item, [...Array(12).keys()]);
+  if (!state.months.length) return { kind: "open", level: overall.s, target: overall, score: 100 - until(overall.m) };
+  const inWin = pick(item, state.months);
+  const adj = flexMonths();
+  const near = adj.length ? pick(item, adj) : null;
+  const shift = near && near.s > inWin.s ? near : null;
+  return { kind: "window", level: inWin.s, inWin, shift, overall,
+    target: shift || (inWin.s ? inWin : overall),
+    score: inWin.s * 10 + (shift ? (shift.s - inWin.s) * 5 : 0) };
+}
+function awardHint(m) {
+  const year = now.getFullYear() + (m < NOW_M || (m === NOW_M && LATE) ? 1 : 0);
+  const label = MON[m] + " " + year;
+  if (m === NOW_M && !LATE) return "That is this month. Look for last-minute award seats, which airlines often release in the final two weeks.";
+  const open = new Date(year, m - 11, 1);
+  if (open <= now) return "Award seats for " + label + " are already on sale. Peak dates go first, so search soon.";
+  return "Most programs release " + label + " award seats around " + MON[open.getMonth()] + " " + open.getFullYear() + ", about 11 months ahead.";
+}
+const LEVEL_WORD = ["Off season", "Shoulder season", "Good time", "Peak season"];
+function listMonths(ms) { return [...ms].sort((a, b) => a - b).map(m => MON[m]).join(", "); }
+
+
+/* ---------- places on the map ---------- */
+const GEO = { japan:["HND",35.55,139.78], switzerland:["ZRH",47.46,8.55], iceland:["KEF",63.99,-22.6], maldives:["MLE",4.19,73.53], italy:["FCO",41.8,12.25],
+  greece:["ATH",37.94,23.94], bali:["DPS",-8.75,115.17], thailand:["BKK",13.69,100.75], newzealand:["AKL",-37.01,174.79], patagonia:["PUQ",-53,-70.85],
+  tanzania:["JRO",-3.43,37.07], hawaii:["HNL",21.32,-157.92], france:["CDG",49.01,2.55], peru:["CUZ",-13.54,-71.94], norway:["OSL",60.19,11.1],
+  australia:["SYD",-33.94,151.18], southafrica:["CPT",-33.97,18.6], portugal:["LIS",38.77,-9.13], frenchpolynesia:["PPT",-17.55,-149.61], egypt:["CAI",30.12,31.41],
+  canada:["YYC",51.13,-114.01], spain:["MAD",40.47,-3.56], costarica:["SJO",9.99,-84.21], morocco:["RAK",31.61,-8.04], scotland:["EDI",55.95,-3.37],
+  turkey:["IST",41.26,28.74], alaska:["ANC",61.17,-149.99], germany:["MUC",48.35,11.79] };
+const AIRPORTS = { SEA:[47.45,-122.31], PDX:[45.59,-122.6], SFO:[37.62,-122.38], OAK:[37.72,-122.22], SJC:[37.36,-121.93], SMF:[38.7,-121.59], LAX:[33.94,-118.41], SAN:[32.73,-117.19],
+  LAS:[36.08,-115.15], PHX:[33.43,-112.01], DEN:[39.86,-104.67], SLC:[40.79,-111.98], BOI:[43.56,-116.22], GEG:[47.62,-117.53], DFW:[32.9,-97.04], IAH:[29.98,-95.34], AUS:[30.2,-97.67],
+  ORD:[41.98,-87.9], MSP:[44.88,-93.22], DTW:[42.21,-83.35], STL:[38.75,-90.37], MCI:[39.3,-94.71], BNA:[36.12,-86.68], ATL:[33.64,-84.43], MIA:[25.79,-80.29], MCO:[28.43,-81.31],
+  TPA:[27.98,-82.53], CLT:[35.21,-80.94], RDU:[35.88,-78.79], IAD:[38.95,-77.46], DCA:[38.85,-77.04], PHL:[39.87,-75.24], JFK:[40.64,-73.78], EWR:[40.69,-74.17], BOS:[42.36,-71.01],
+  ANC:[61.17,-149.99], HNL:[21.32,-157.92], YVR:[49.19,-123.18], YYZ:[43.68,-79.63], LHR:[51.47,-0.45] };
+function geoOf(item) {
+  if (item.key && GEO[item.key]) return GEO[item.key];
+  return typeof item.lat === "number" && typeof item.lon === "number" ? [item.code || "", item.lat, item.lon] : null;
+}
+/* Rough continent outlines as [lon, lat] rings, only used to place the dots of the map. */
+const LAND = [
+  [[-168,66],[-156,71],[-125,70],[-95,72],[-80,68],[-65,60],[-56,52],[-66,45],[-70,42],[-76,35],[-81,31],[-80,25],[-83,29],[-90,29],[-97,26],[-97,20],[-90,18],[-88,16],[-83,10],[-78,8],[-85,11],[-92,15],[-105,20],[-110,24],[-117,32],[-124,40],[-124,48],[-135,58],[-150,60],[-160,58],[-166,62]],
+  [[-45,60],[-52,65],[-55,70],[-70,77],[-60,82],[-30,83],[-18,78],[-22,70],[-38,65]],
+  [[-78,8],[-72,12],[-62,10],[-52,5],[-50,0],[-35,-6],[-39,-15],[-41,-22],[-48,-27],[-55,-34],[-62,-39],[-65,-46],[-69,-53],[-74,-52],[-73,-40],[-71,-30],[-70,-18],[-76,-14],[-81,-5],[-80,1]],
+  [[-9,37],[-9,43],[-1,44],[-4,48],[3,51],[8,54],[9,57],[5,59],[6,62],[14,68],[25,71],[40,67],[55,69],[68,69],[73,73],[90,76],[105,78],[113,74],[130,72],[150,71],[170,70],[180,68],[178,63],[163,58],[160,52],[155,58],[142,59],[135,54],[140,48],[132,43],[128,40],[126,35],[122,38],[118,38],[122,31],[120,26],[113,22],[108,21],[106,17],[109,12],[105,9],[101,13],[99,10],[103,2],[100,6],[98,9],[98,16],[94,17],[92,22],[88,22],[86,20],[80,15],[80,10],[77,8],[73,16],[72,21],[67,24],[61,25],[57,26],[50,30],[48,30],[51,25],[56,24],[59,22],[55,17],[45,13],[43,16],[39,21],[35,28],[36,36],[30,36],[27,37],[26,40],[23,38],[20,40],[14,45],[13,44],[16,41],[18,40],[16,38],[12,42],[9,44],[3,43],[0,39],[-2,37]],
+  [[-6,36],[10,37],[11,33],[20,32],[25,32],[32,31],[34,28],[37,22],[39,16],[43,12],[51,12],[48,5],[42,-2],[39,-8],[40,-15],[35,-24],[33,-29],[28,-33],[20,-35],[18,-33],[15,-27],[12,-17],[13,-8],[9,-1],[9,4],[4,6],[-4,5],[-8,4],[-13,8],[-17,14],[-17,21],[-13,27],[-10,31]],
+  [[114,-22],[122,-18],[129,-15],[131,-12],[136,-12],[137,-16],[142,-11],[146,-19],[153,-26],[153,-31],[150,-37],[146,-39],[140,-38],[135,-35],[129,-32],[123,-34],[115,-34],[114,-28]],
+  [[-5,50],[1,51],[0,54],[-2,58],[-6,57],[-5,54]], [[-10,52],[-6,52],[-6,55],[-10,54]],
+  [[130,32],[136,34],[141,36],[142,41],[145,44],[141,45],[140,41],[137,37],[132,35]],
+  [[173,-35],[178,-38],[175,-41]], [[172,-41],[174,-42],[170,-46],[167,-45]],
+  [[44,-16],[49,-12],[50,-16],[47,-25],[44,-23]], [[109,1],[117,7],[119,1],[116,-4],[110,-3]], [[95,5],[104,-3],[106,-6],[101,-3]],
+  [[106,-6],[114,-7],[114,-8.5],[106,-7.5]], [[131,-1],[141,-3],[147,-6],[150,-10],[141,-9],[138,-7],[132,-4]], [[120,18],[122,18],[126,8],[122,7],[120,13]],
+  [[-24,65.5],[-18,66.5],[-13.5,65],[-18,63.4],[-22,63.8]], [[119,-1],[125,1],[123,-5],[120,-5]], [[80,9],[82,7],[80,6]]
+];
+let landDots = null, lastMap = null;
+function inRing(x, y, ring) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function drawMap(canvas, from, to) {
+  lastMap = { canvas, from, to };
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (!landDots) { landDots = []; for (let lat = 76; lat >= -54; lat -= 3.2) for (let lon = -168; lon <= 178; lon += 3.2) if (LAND.some(r => inRing(lon, lat, r))) landDots.push([lon, lat]); }
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const c = canvas.getContext("2d"); c.scale(dpr, dpr);
+  const css = getComputedStyle(document.documentElement), gold = css.getPropertyValue("--gold").trim();
+  const X = lon => (lon + 170) / 350 * w, Y = lat => (78 - lat) / 134 * h;
+  c.fillStyle = "rgba(255,255,255,.17)";
+  const r = Math.max(1.1, w / 330);
+  for (const [lon, lat] of landDots) { c.beginPath(); c.arc(X(lon), Y(lat), r, 0, 6.2832); c.fill(); }
+  const dot = (p, big) => { c.beginPath(); c.arc(X(p[1]), Y(p[0]), big ? 5 : 3.5, 0, 6.2832); c.fillStyle = gold; c.fill(); if (big) { c.beginPath(); c.arc(X(p[1]), Y(p[0]), 9, 0, 6.2832); c.strokeStyle = gold; c.lineWidth = 1.5; c.stroke(); } };
+  if (from && to) {
+    c.strokeStyle = gold; c.lineWidth = 1.8; c.setLineDash([5, 5]);
+    const curve = (x1, y1, x2, y2) => { c.beginPath(); c.moveTo(x1, y1); c.quadraticCurveTo((x1 + x2) / 2, Math.min(y1, y2) - Math.abs(x2 - x1) * 0.22, x2, y2); c.stroke(); };
+    if (Math.abs(to[1] - from[1]) > 180) {                // shorter the other way round: leave one edge, arrive from the other
+      const west = from[1] < to[1] ? from : to, east = west === from ? to : from, midLat = (from[0] + to[0]) / 2 + 12;
+      curve(X(west[1]), Y(west[0]), 0, Y(midLat)); curve(w, Y(midLat), X(east[1]), Y(east[0]));
+    } else curve(X(from[1]), Y(from[0]), X(to[1]), Y(to[0]));
+    c.setLineDash([]);
+  }
+  if (from) dot(from, false);
+  if (to) dot(to, true);
+}
+window.addEventListener("resize", () => { clearTimeout(drawMap.t); drawMap.t = setTimeout(() => { if (lastMap && lastMap.canvas.isConnected) drawMap(lastMap.canvas, lastMap.from, lastMap.to); }, 150); });
+
+/* ---------- rendering ---------- */
+function currentSource() {
+  state.usingExamples = state.ready && !state.items.length;
+  return state.usingExamples ? EXAMPLE_KEYS.map(k => ({ ...fromGuide(GUIDE.find(g => g.key === k)), example: true, id: "ex-" + k })) : state.items;
+}
+function renderMonths() {
+  const box = $("months"); box.replaceChildren();
+  const flex = flexMonths(), source = currentSource();
+  MON.forEach((name, m) => {
+    const n = source.filter(it => bestAt(it, m).s >= 2).length;
+    box.append(el("button", { type: "button", "aria-pressed": String(state.months.includes(m)),
+      class: (flex.includes(m) ? "is-flex " : "") + (m === NOW_M ? "is-now" : ""),
+      title: MONTH_FULL[m] + ": " + n + (n === 1 ? " place" : " places") + " in season" + (m === NOW_M ? " (this month)" : ""),
+      onclick: () => { state.months = state.months.includes(m) ? state.months.filter(x => x !== m) : [...state.months, m]; saveSettings(); render(); } },
+      el("b", { text: name }), el("small", { text: String(n) })));
+  });
+  $("months-note").textContent = state.months.length
+    ? "Showing " + listMonths(state.months) + (flex.length ? ", plus " + listMonths(flex) + " if you shift." : ".")
+    : "Pick the months you can travel. The number is how many places are in season.";
+  $("clear-months").hidden = !state.months.length;
+  $("flexible").checked = state.flexible;
+  $("hide-off").checked = state.hideOff;
+  if (document.activeElement !== $("home-code")) $("home-code").value = state.home;
+}
+function strip(months, flex) {
+  const labels = { 3: [], 2: [], 1: [] };
+  const row = el("div", { class: "strip", role: "img" });
+  for (let m = 0; m < 12; m++) {
+    const v = +months[m] || 0;
+    if (v) labels[v].push(MON[m]);
+    row.append(el("div", { class: "cell s" + v + (state.months.includes(m) ? " sel" : flex.includes(m) ? " flex" : ""), title: MONTH_FULL[m] + ": " + LEVEL_WORD[v].toLowerCase() }));
+  }
+  row.setAttribute("aria-label", ["Peak: " + (labels[3].join(", ") || "none"), "Good: " + (labels[2].join(", ") || "none"), "Shoulder: " + (labels[1].join(", ") || "none")].join(". "));
+  return row;
+}
+function card(item, a) {
+  const flex = flexMonths();
+  const info = el("div", { class: "dest-info" });
+  info.append(el("div", { class: "dest-title" },
+    el("h3", { text: item.name }, el("small", { text: item.country || "" })),
+    !item.example && el("button", { class: "remove", type: "button", "aria-label": "Remove " + item.name, title: "Remove", text: "×", onclick: () => removeItem(item) })));
+  const pills = el("div", { class: "pills" });
+  if (a.kind === "unknown") {
+    pills.append(el("span", { class: "pill p0", text: "No season guide yet" }));
+    info.append(pills, el("p", { class: "fine", text: window.claude ? "Season lookup needs Claude and did not work this time." : "This place is not in the built-in season guide yet. Automatic lookups are not set up on the website." }),
+      el("button", { class: "chip", type: "button", text: "Try lookup again", onclick: () => lookupAgain(item) }));
+  } else if (a.kind === "open") {
+    pills.append(el("span", { class: "pill p" + a.level, text: (a.level === 3 ? "Peak in " : "Best in ") + MON[a.target.m] }));
+    info.append(pills, el("p", { class: "why" }, el("strong", { text: a.target.e.name }), " · " + a.target.e.window),
+      el("p", { class: "fine", text: awardHint(a.target.m) }));
+  } else {
+    pills.append(el("span", { class: "pill p" + a.level, text: LEVEL_WORD[a.level] }));
+    const why = el("p", { class: "why" });
+    if (a.level) why.append(el("strong", { text: a.inWin.e.name }), " in " + MON[a.inWin.m] + " · best " + a.inWin.e.window);
+    else why.append("Best time is ", el("strong", { text: a.overall.e.name }), ", " + a.overall.e.window + ".");
+    info.append(pills, why);
+    if (a.shift) info.append(el("p", { class: "why" }, "Shift to ", el("strong", { text: MON[a.shift.m] }), " for " + a.shift.e.name.toLowerCase() + (a.shift.s === 3 ? " at its peak." : ", a better season.")));
+    info.append(el("p", { class: "fine", text: awardHint(a.target.m) }));
+  }
+  if (item.example) pills.append(el("span", { class: "pill pex", text: "Example" }));
+  if (!item.example) info.append(el("button", { class: "btn-plan", type: "button", text: "Plan this trip", onclick: () => openTrip(item.id) }));
+  if (item.source === "claude") info.append(el("p", { class: "fine", text: "Season guide written by Claude. Check dates before booking." }));
+
+  const cal = el("div", { class: "dest-cal" + (state.months.length ? " has-sel" : "") });
+  if (item.exp.length) {
+    cal.append(el("div", { class: "strip mletters", "aria-hidden": "true" }, [..."JFMAMJJASOND"].map((c, m) => el("span", { text: c, class: state.months.includes(m) ? "sel" : "" }))));
+    for (const e of item.exp) {
+      cal.append(el("div", { class: "exp" },
+        el("div", { class: "exp-head" }, el("b", { text: e.name }), el("span", { text: e.window })),
+        strip(e.months, flex),
+        e.note && el("p", { text: e.note })));
+    }
+    if (item.avoid) cal.append(el("p", { class: "fine" }, el("strong", { text: "Watch out: " }), item.avoid));
+  }
+  return el("article", { class: "dest" + (a.kind === "window" && a.level === 0 && !a.shift ? " is-off" : "") }, info, cal);
+}
+function awardShort(m) {
+  if (m === NOW_M && !LATE) return "Last-minute only";
+  const year = now.getFullYear() + (m < NOW_M || (m === NOW_M && LATE) ? 1 : 0);
+  const open = new Date(year, m - 11, 1);
+  return open <= now ? "On sale now" : "Open " + MON[open.getMonth()] + " " + open.getFullYear();
+}
+const targetYear = m => now.getFullYear() + (m < NOW_M || (m === NOW_M && LATE) ? 1 : 0);
+function renderHero(rows) {
+  const hero = $("hero"); hero.replaceChildren(); lastMap = null;
+  const top = rows.find(r => r.a.kind !== "unknown" && (r.a.kind === "open" || r.a.level > 0 || r.a.shift));
+  if (!top) {
+    hero.append(el("span", { class: "label", text: "Next trip" }),
+      el("h2", { text: state.ready ? (rows.length ? "Nothing on your wishlist is in season for those months." : "Add a place to see when to go.") : "Loading your wishlist…" }),
+      rows.length ? el("p", { text: "Tick “Flexible by a month” or pick different months to see what opens up." }) : null);
+    return;
+  }
+  const { item, a } = top, t = a.target, k = until(t.m), geo = geoOf(item), home = AIRPORTS[state.home] || null;
+  const canvas = el("canvas", { "aria-hidden": "true" });
+  const fact = (label, value) => el("div", null, el("span", { text: label }), el("b", { text: value }));
+  const months = el("div", { class: "strip", role: "img", "aria-label": t.e.name + " by month" });
+  for (let m = 0; m < 12; m++) months.append(el("div", { class: "cell s" + (+t.e.months[m] || 0) + (m === t.m ? " now" : ""), title: MONTH_FULL[m] + ": " + LEVEL_WORD[+t.e.months[m] || 0].toLowerCase() }));
+  hero.append(
+    el("div", { class: "hero-top" },
+      el("span", { class: "label", text: state.months.length ? "Best match for " + listMonths(state.months) : "Next up on your wishlist" }),
+      el("b", { text: item.name + " · " + t.e.name + (a.shift ? " (shift to " + MON[t.m] + ")" : "") })),
+    el("div", { class: "hero-map" }, canvas,
+      el("div", { class: "route" },
+        el("div", { class: "end" }, el("span", { class: "small", text: "From" }), el("span", { class: "big", text: state.home || "Home" })),
+        el("div", { class: "mid" }, el("b", { text: k === 0 ? "Now" : String(k) }), k === 0 ? "this month" : k === 1 ? "month to go" : "months to go"),
+        el("div", { class: "end" }, el("span", { class: "small", text: "To" }), el("span", { class: "big", text: (geo && geo[0]) || item.name.slice(0, 3) })))),
+    el("div", { class: "facts" }, fact("Go in", MON[t.m] + " " + targetYear(t.m)), fact("Best window", t.e.window || MON[t.m]), fact("Season", LEVEL_WORD[t.s]), fact("Award seats", awardShort(t.m))),
+    el("div", { class: "hero-foot" }, months,
+      item.example ? null : el("button", { class: "btn-gold small", type: "button", text: "Plan trip", onclick: () => openTrip(item.id) })));
+  const to = geo ? [geo[1], geo[2]] : null;
+  requestAnimationFrame(() => drawMap(canvas, home, to));
+}
+function renderTiles() {
+  const box = $("tiles"); if (!box) return;
+  const source = currentSource();
+  const good = MON.map((_, m) => source.filter(it => bestAt(it, m).s >= 2).length);
+  const peak = MON.map((_, m) => source.filter(it => bestAt(it, m).s === 3).length);
+  const focus = state.months.length ? state.months : [NOW_M];
+  const inNow = source.filter(it => focus.some(m => bestAt(it, m).s >= 2)).length;
+  let bm = NOW_M; for (let k = 0; k < 12; k++) { const m = (NOW_M + k) % 12; if (peak[m] > peak[bm]) bm = m; }
+  const total = state.wallet.reduce((t, w) => t + w.balance, 0), max = Math.max(1, ...good);
+  const withBal = state.wallet.filter(w => w.balance > 0).sort((a, b) => b.balance - a.balance);
+  box.replaceChildren(
+    el("button", { class: "tile4 dark", type: "button", "aria-label": "Open points wallet", onclick: () => setView("wallet") },
+      el("span", { class: "label", text: "Points wallet" }), el("b", { text: state.walletReady ? pts(total) : "…" }),
+      el("small", { text: withBal.length ? withBal.length + " of " + state.wallet.length + " programs have a balance" : state.wallet.length ? "Enter your balances" : "Add your programs" }),
+      el("div", { class: "seg" }, withBal.map(w => el("i", { style: "flex:" + w.balance, title: w.name + ": " + pts(w.balance) })))),
+    el("div", { class: "tile4" },
+      el("span", { class: "label", text: "In season · " + (state.months.length ? listMonths(state.months) : MON[NOW_M]) }), el("b", { text: String(inNow) }),
+      el("small", { text: "of " + source.length + (source.length === 1 ? " place" : " places") }),
+      el("div", { class: "bars", role: "img", "aria-label": "Places in season by month: " + good.map((n, m) => MON[m] + " " + n).join(", ") },
+        good.map((n, m) => el("i", { class: focus.includes(m) ? "on" : "", style: "height:" + Math.round(n / max * 100) + "%", title: MON[m] + ": " + n })))),
+    el("button", { class: "tile4", type: "button", "aria-label": "Open wishlist", onclick: () => setView("wish") },
+      el("span", { class: "label", text: "Wishlist" }), el("b", { text: String(source.length) }),
+      el("small", { text: state.usingExamples ? "Example places" : source.length === 1 ? "place saved" : "places saved" })),
+    el("div", { class: "tile4" },
+      el("span", { class: "label", text: "Most peaks" }), el("b", { text: peak[bm] ? MON[bm] : "—" }),
+      el("small", { text: peak[bm] ? peak[bm] + (peak[bm] === 1 ? " place is" : " places are") + " at peak" : "Add places to compare months" })));
+}
+function matchRow(item, a) {
+  if (a.kind === "unknown") return el("div", { class: "mrow" }, el("div", { class: "m-name" }, el("b", { text: item.name }), el("small", { text: "No season guide yet" })));
+  const t = a.target, k = until(t.m);
+  return el("div", { class: "mrow" },
+    el("div", { class: "m-name" }, el("b", { text: item.name }), el("small", { text: item.country || "" })),
+    el("div", { class: "m-why" }, el("b", { text: t.e.name + (a.shift ? " (shift to " + MON[t.m] + ")" : "") }), el("small", { text: t.e.window + " · award seats: " + awardShort(t.m).toLowerCase() })),
+    el("span", { class: "pill p" + (a.kind === "open" ? t.s : a.level), text: LEVEL_WORD[a.kind === "open" ? t.s : a.level] }),
+    el("div", { class: "m-go" }, el("b", { text: MON[t.m] }), el("small", { text: k === 0 ? "this month" : k + " mo away" })),
+    item.example ? null : el("button", { class: "btn-gold small", type: "button", text: "Plan", onclick: () => openTrip(item.id) }));
+}
+function setView(v) {
+  state.view = ["dash", "wish", "wallet"].includes(v) ? v : "dash";
+  saveSettings();
+  if (trip.id) closeTrip(); else render();
+  window.scrollTo(0, 0);
+}
+function render() {
+  renderMonths();
+  const source = currentSource();
+  let rows = source.map(item => ({ item, a: assess(item) })).sort((x, y) => y.a.score - x.a.score || x.item.name.localeCompare(y.item.name));
+  const total = rows.length;
+  if (state.hideOff && state.months.length) rows = rows.filter(r => r.a.kind === "unknown" || r.a.level > 0 || r.a.shift);
+  ["dash", "wish", "wallet"].forEach(v => { $("view-" + v).hidden = state.view !== v; });
+  $("add-form").hidden = state.view === "wallet";
+  document.querySelectorAll("[data-view]").forEach(b => { if (b.dataset.view === state.view && !trip.id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  $("example-banner").hidden = !state.usingExamples || state.view === "wallet";
+  renderHero(rows); renderTiles();
+  const inSeason = rows.filter(r => r.a.kind === "window" && r.a.level >= 2).length;
+  $("dash-sub").textContent = now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (state.ready ? " · " + total + (total === 1 ? " place" : " places") + " on your wishlist" : "");
+  const topList = $("top-list");
+  if (!state.ready) topList.replaceChildren(el("div", { class: "empty", text: "Loading your wishlist…" }));
+  else if (!rows.length) topList.replaceChildren(el("div", { class: "empty", text: "Nothing matches those months." }));
+  else topList.replaceChildren(...rows.slice(0, 4).map(r => matchRow(r.item, r.a)));
+  $("see-all").hidden = total <= 4 && rows.length === total;
+  $("list-sub").textContent = !state.ready ? "" : state.months.length
+    ? inSeason + " of " + total + " in season for " + listMonths(state.months) + (rows.length < total ? " · " + (total - rows.length) + " hidden" : "")
+    : total + (total === 1 ? " place" : " places") + ", soonest best window first";
+  const list = $("list"); list.replaceChildren();
+  if (!state.ready) list.append(el("div", { class: "empty", text: "Loading your wishlist…" }));
+  else if (!rows.length) list.append(el("div", { class: "empty", text: "Every place is off season for those months. Untick “Hide off season” to see them." }));
+  else rows.forEach(r => list.append(card(r.item, r.a)));
+  renderChips();
+  $("add-btn").disabled = !state.ready || state.busy;
+  if (state.ready && pendingTrip) { const id = pendingTrip; pendingTrip = null; if (state.items.some(i => i.id === id)) openTrip(id); }
+}
+function renderChips() {
+  const have = new Set(state.items.map(i => i.key).filter(Boolean));
+  const box = $("chips"); box.replaceChildren(el("span", { class: "label", text: "Quick add" }));
+  GUIDE.filter(g => !have.has(g.key)).slice(0, 8).forEach(g =>
+    box.append(el("button", { class: "chip", type: "button", text: g.name, onclick: () => addDestination(g.name) })));
+}
+function say(text, isError) { const s = $("status"); s.textContent = text || ""; s.classList.toggle("is-error", !!isError); }
+
+/* ---------- storage ---------- */
+const LS_ITEMS = "ptp.items.v1", LS_SET = "ptp.settings.v1";
+function lsGet(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function saveSettings() { lsSet(LS_SET, { months: state.months, flexible: state.flexible, hideOff: state.hideOff, home: state.home, view: state.view }); }
+function clean(item) {
+  return { name: item.name, country: item.country || "", avoid: item.avoid || "", source: item.source || "guide", key: item.key || "",
+    added: item.added || Date.now(), ...(typeof item.lat === "number" ? { code: item.code || "", lat: item.lat, lon: item.lon } : {}), exp: item.exp.map(e => ({ name: e.name, months: e.months, window: e.window || "", note: e.note || "" })) };
+}
+function validItem(d, id) {
+  if (!d || typeof d.name !== "string") return null;
+  const exp = (Array.isArray(d.exp) ? d.exp : []).filter(e => e && typeof e.name === "string" && /^[0-3]{12}$/.test(e.months))
+    .map(e => ({ name: e.name, months: e.months, window: String(e.window || ""), note: String(e.note || "") }));
+  const geo = typeof d.lat === "number" && typeof d.lon === "number" && Math.abs(d.lat) <= 90 && Math.abs(d.lon) <= 180
+    ? { code: /^[A-Za-z]{3}$/.test(d.code || "") ? d.code.toUpperCase() : "", lat: d.lat, lon: d.lon } : {};
+  return { id, name: d.name, country: String(d.country || ""), avoid: String(d.avoid || ""), source: String(d.source || ""), key: String(d.key || ""), added: +d.added || 0, exp, ...geo };
+}
+function newId(name) { return (norm(name).replace(/ /g, "-").slice(0, 30) || "place") + "-" + Math.random().toString(36).slice(2, 8); }
+async function saveItem(item) {
+  if (db) await db.doc("wishlist/" + item.id).set(clean(item));
+  else { state.items = [...state.items.filter(i => i.id !== item.id), item]; lsSet(LS_ITEMS, state.items); render(); }
+}
+async function deleteItem(item) {
+  if (db) await db.doc("wishlist/" + item.id).delete();
+  else { state.items = state.items.filter(i => i.id !== item.id); lsSet(LS_ITEMS, state.items); render(); }
+}
+function useLocal(note) {
+  db = null;
+  state.items = lsGet(LS_ITEMS, []).map(d => validItem(d, d.id)).filter(Boolean);
+  state.ready = true;
+  state.wallet = lsGet(LS_WALLET, []).map(d => validWallet(d, d && d.id)).filter(Boolean);
+  state.walletReady = true;
+  if (note) say(note);
+  render(); renderWallet();
+}
+async function initStore() {
+  let found = null;
+  if (window.claude && typeof window.claude.use === "function") {
+    try { found = await Promise.race([window.claude.use("db"), new Promise(r => setTimeout(() => r(null), 10000))]); } catch (e) { found = null; }
+  }
+  if (!found) {
+    if (!window.claude && SUPA.url && /^https?:$/.test(location.protocol)) return bootShared();
+    return useLocal();
+  }
+  db = found;
+  subscribeStore();
+}
+function subscribeStore() {
+  const slow = setTimeout(() => { if (!state.ready) say("Still reaching your saved wishlist…"); }, 10000);
+  db.collection("wishlist").onSnapshot(snap => {
+    if (snap.metadata.fromCache && snap.empty && !state.ready) return;   // an empty cache says nothing about what is stored
+    if (!snap.metadata.fromCache) { clearTimeout(slow); if (!state.ready) say(""); }
+    state.items = snap.docs.map(d => validItem(d.data(), d.id)).filter(Boolean);
+    state.ready = true;
+    render();
+  }, () => { clearTimeout(slow); useLocal("Shared saving is not available in this view, so changes stay on this device."); });
+  db.collection("wallet").onSnapshot(snap => {
+    if (snap.metadata.fromCache && snap.empty && !state.walletReady) return;
+    state.wallet = snap.docs.map(d => validWallet(d.data(), d.id)).filter(Boolean);
+    state.walletReady = true;
+    renderWallet();
+    if (trip.id && trip.tab === "budget") refreshTripBody();
+  }, () => {});
+}
+
+
+
+
+/* ---------- shared website: sign-in and a database both partners use ---------- */
+const SUPA = { url: "https://zzdohsyyuhlgpzofeuqe.supabase.co", key: "sb_publishable_APk8Ze1HM6MXeGFE8pBwVw_xOe5hHkD",
+  lib: "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" };
+let sb = null, account = null;
+function loadSupabase() {
+  return new Promise((resolve, reject) => {
+    const tag = document.createElement("script");
+    tag.src = SUPA.lib;
+    tag.onload = () => { try { resolve(window.supabase.createClient(SUPA.url, SUPA.key)); } catch (e) { reject(e); } };
+    tag.onerror = () => reject(new Error("library did not load"));
+    document.head.append(tag);
+  });
+}
+/* The same small surface the page already uses for saving (doc, collection, set, delete, onSnapshot), kept in one table
+   of JSON documents per household. A removed document is stored as data = null so both partners see the removal. */
+function makeSharedDb(client, hid) {
+  const colls = new Map();
+  const get = name => { let c = colls.get(name); if (!c) { c = { rows: new Map(), loaded: false, subs: new Set(), loading: null }; colls.set(name, c); } return c; };
+  const emit = name => { const c = get(name); if (c.loaded) c.subs.forEach(fn => { try { fn(); } catch (e) { console.error(e); } }); };
+  const load = name => {
+    const c = get(name);
+    if (!c.loading) c.loading = Promise.resolve(client.from("pod_docs").select("id,data").eq("household_id", hid).eq("coll", name)).then(res => {
+      if (res.error) { c.loading = null; throw res.error; }
+      c.rows = new Map(res.data.filter(r => r.data).map(r => [r.id, r.data])); c.loaded = true; emit(name);
+    });
+    return c.loading;
+  };
+  const watch = (name, fn, onErr) => {
+    const c = get(name); c.subs.add(fn);
+    if (c.loaded) Promise.resolve().then(() => { if (c.subs.has(fn)) fn(); });
+    else load(name).catch(e => { if (onErr) onErr({ code: "unavailable", message: String(e && e.message || e) }); });
+    return () => c.subs.delete(fn);
+  };
+  const write = async (name, id, data) => {
+    const c = get(name), had = c.rows.has(id), prev = c.rows.get(id);
+    if (data) c.rows.set(id, data); else c.rows.delete(id);
+    emit(name);
+    const res = await client.from("pod_docs").upsert({ household_id: hid, coll: name, id, data, updated_at: new Date().toISOString() });
+    if (res.error) { if (had) c.rows.set(id, prev); else c.rows.delete(id); emit(name); throw res.error; }
+  };
+  const collection = name => ({ path: name, doc: id => doc(name + "/" + id),
+    onSnapshot: (fn, onErr) => watch(name, () => {
+      const docs = [...get(name).rows].map(([id, d]) => ({ id, exists: true, data: () => d }));
+      fn({ docs, size: docs.length, empty: !docs.length, metadata: { fromCache: false } });
+    }, onErr) });
+  const doc = path => {
+    const parts = path.split("/"), id = parts.pop(), name = parts.join("/");
+    return { id, path, set: data => write(name, id, data), delete: () => write(name, id, null), collection: sub => collection(path + "/" + sub),
+      onSnapshot: (fn, onErr) => watch(name, () => { const d = get(name).rows.get(id); fn({ id, exists: d !== undefined, data: () => d, metadata: { fromCache: false } }); }, onErr) };
+  };
+  client.channel("pod-" + hid).on("postgres_changes", { event: "*", schema: "public", table: "pod_docs", filter: "household_id=eq." + hid }, payload => {
+    const r = payload && payload.new; if (!r || !r.coll) return;
+    const c = colls.get(r.coll); if (!c || !c.loaded) return;
+    if (r.data) c.rows.set(r.id, r.data); else c.rows.delete(r.id);
+    emit(r.coll);
+  }).subscribe();
+  document.addEventListener("visibilitychange", () => {            // a phone drops the live connection in the background: catch up on return
+    if (!document.hidden) colls.forEach((c, name) => { if (c.loaded) { c.loading = null; load(name).catch(() => {}); } });
+  });
+  return { doc, collection };
+}
+function gateSay(text, isError) { const s = $("gate-status"); s.textContent = text || ""; s.classList.toggle("is-error", !!isError); }
+function showGate(step) {
+  $("gate").hidden = false; document.querySelector(".app").hidden = true;
+  $("gate-auth").hidden = step !== "signin"; $("gate-house").hidden = step !== "household";
+}
+async function bootShared(client) {
+  showGate("signin");
+  $("gate-auth").addEventListener("submit", async e => {
+    e.preventDefault(); gateSay("Signing in…");
+    const res = await sb.auth.signInWithPassword({ email: $("gate-email").value.trim(), password: $("gate-pass").value });
+    if (res.error) return gateSay(res.error.message + ". Check the email and password, or choose Create account.", true);
+    $("gate-pass").value = ""; enterShared(res.data.user);
+  });
+  $("gate-signup").addEventListener("click", async () => {
+    if (!$("gate-auth").reportValidity()) return;
+    gateSay("Creating your account…");
+    const res = await sb.auth.signUp({ email: $("gate-email").value.trim(), password: $("gate-pass").value, options: { emailRedirectTo: location.origin + location.pathname } });
+    if (res.error) return gateSay(res.error.message, true);
+    $("gate-pass").value = "";
+    if (res.data && res.data.session) enterShared(res.data.user);
+    else gateSay("Check your email for a confirmation link. After you click it, come back here and sign in.");
+  });
+  const joined = res => {
+    if (res.error) return gateSay(res.error.message || "That didn't work. Try again.", true);
+    account.code = res.data && res.data.join_code || ""; startShared(res.data.id);
+  };
+  $("gate-create").addEventListener("click", async () => { gateSay("Setting up your planner…"); joined(await sb.rpc("pod_create_household")); });
+  $("gate-join").addEventListener("submit", async e => { e.preventDefault(); gateSay("Joining…"); joined(await sb.rpc("pod_join_household", { code: $("gate-code").value })); });
+  $("gate-out").addEventListener("click", signOut);
+  try { sb = client || await loadSupabase(); }
+  catch (e) { $("gate-auth").hidden = true; return gateSay("Couldn't connect to the planner. Check your connection and reload the page.", true); }
+  const got = await sb.auth.getSession();
+  if (got.data && got.data.session) enterShared(got.data.session.user);
+}
+async function signOut() { try { await sb.auth.signOut(); } catch (e) {} location.reload(); }
+async function enterShared(user) {
+  account = { email: user && user.email || "", code: "" };
+  gateSay("Loading your planner…");
+  const m = await sb.from("pod_members").select("household_id").maybeSingle();
+  if (m.error) return gateSay("Couldn't load your planner. Reload the page and try again.", true);
+  if (!m.data) { gateSay(""); return showGate("household"); }
+  const h = await sb.from("pod_households").select("join_code").maybeSingle();
+  account.code = h.data ? h.data.join_code : "";
+  startShared(m.data.household_id);
+}
+function startShared(hid) {
+  db = makeSharedDb(sb, hid);
+  state.ready = false; state.walletReady = false; state.items = []; state.wallet = [];
+  $("gate").hidden = true; document.querySelector(".app").hidden = false; gateSay("");
+  const bar = $("account"); bar.hidden = false;
+  bar.replaceChildren(el("span", { text: "Signed in as " + account.email }),
+    account.code ? el("span", null, "Family code ", el("b", { text: account.code }), " (share it so your partner joins this planner)") : null,
+    el("button", { class: "linkish", type: "button", text: "Sign out", onclick: signOut }));
+  render(); renderWallet();
+  subscribeStore();
+}
+
+/* ---------- points wallet ---------- */
+const PROGRAMS = [
+  { name: "Capital One miles", note: "Transfers to more than 15 airline and hotel programs, mostly 1:1, or erases travel charges at 1¢ a mile." },
+  { name: "Amex Membership Rewards", note: "Transfers to about 20 airline and hotel programs, including Air Canada Aeroplan, ANA, Flying Blue and Virgin Atlantic." },
+  { name: "Atmos Rewards (Alaska)", note: "Books Alaska, Hawaiian and oneworld partners such as Finnair, Japan Airlines and British Airways." },
+  { name: "Chase Ultimate Rewards", note: "From a Freedom card alone these are worth 1¢ each. A Sapphire or Ink Preferred card unlocks transfers to partners." },
+  { name: "Marriott Bonvoy", note: "Best spent on hotel nights; the fifth night is free on award stays. Airline transfers are 3:1." },
+  { name: "World of Hyatt", note: "" }, { name: "Hilton Honors", note: "" }, { name: "United MileagePlus", note: "" }, { name: "Delta SkyMiles", note: "" }
+];
+const LS_WALLET = "ptp.wallet.v1";
+const pts = n => Math.round(n || 0).toLocaleString("en-US");
+function validWallet(d, id) {
+  if (!d || typeof d.name !== "string" || !d.name.trim()) return null;
+  return { id, name: d.name.trim().slice(0, 50), balance: Math.max(0, Math.round(+d.balance || 0)), updated: +d.updated || 0 };
+}
+function walletSay(text, isError) { const s = $("wallet-status"); s.textContent = text || ""; s.classList.toggle("is-error", !!isError); }
+async function saveWallet(w) {
+  if (db) { const { id, ...body } = w; await db.doc("wallet/" + id).set(body); }
+  else { state.wallet = [...state.wallet.filter(x => x.id !== w.id), w]; lsSet(LS_WALLET, state.wallet); renderWallet(); }
+}
+async function deleteWallet(w) {
+  try {
+    if (db) await db.doc("wallet/" + w.id).delete();
+    else { state.wallet = state.wallet.filter(x => x.id !== w.id); lsSet(LS_WALLET, state.wallet); renderWallet(); }
+    walletSay("Removed " + w.name + ".");
+  } catch (e) { walletSay("Couldn't remove that. Try again.", true); }
+}
+async function addProgram(name) {
+  name = String(name || "").trim().slice(0, 50);
+  if (!name || !state.walletReady) return;
+  if (state.wallet.some(w => norm(w.name) === norm(name))) return walletSay(name + " is already in your wallet.");
+  try { await saveWallet({ id: newId(name), name, balance: 0, updated: 0 }); $("wallet-name").value = ""; walletSay("Added " + name + ". Type its balance."); }
+  catch (e) { walletSay("Couldn't save that. Try again.", true); }
+}
+function ago(ms) { const d = Math.floor((Date.now() - ms) / 864e5); return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago"; }
+function findProgram(name) { const b = norm(name); return b ? state.wallet.find(w => { const a = norm(w.name); return a === b || a.includes(b) || b.includes(a); }) : null; }
+function renderWallet() {
+  const list = $("wallet-list");
+  if (list.contains(document.activeElement)) return;      // never rebuild a balance someone is typing
+  if (!state.walletReady) { list.replaceChildren(el("p", { class: "fine", text: "Loading your points…" })); return; }
+  // (tiles refresh at the end)
+  const rows = [...state.wallet].sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+  list.replaceChildren(...rows.map(w => {
+    const known = PROGRAMS.find(p => norm(p.name) === norm(w.name));
+    const stale = w.updated && Date.now() - w.updated > 30 * 864e5;
+    const input = el("input", { class: "bal", id: "bal-" + w.id, type: "text", inputmode: "numeric", autocomplete: "off", placeholder: "0", value: w.balance ? pts(w.balance) : "", "aria-label": w.name + " balance" });
+    input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); input.blur(); } });
+    input.addEventListener("change", async () => {
+      const n = Math.round(num(input.value));
+      if (n === w.balance && w.updated) { input.value = n ? pts(n) : ""; return; }
+      try { await saveWallet({ ...w, balance: n, updated: Date.now() }); walletSay("Saved " + w.name + "."); }
+      catch (e) { walletSay("Couldn't save that balance. Try again.", true); }
+    });
+    return el("div", { class: "row" },
+      el("div", { class: "row-main" }, el("b", { text: w.name }), known && known.note ? el("small", { text: known.note }) : null),
+      el("div", { class: "row-num" }, input, el("small", { text: w.updated ? "Updated " + ago(w.updated) + (stale ? ". Worth rechecking." : "") : "No balance yet" })),
+      el("button", { class: "remove", type: "button", "aria-label": "Remove " + w.name, title: "Remove", text: "×", onclick: () => deleteWallet(w) }));
+  }));
+  if (!rows.length) list.append(el("p", { class: "fine", text: "Add each rewards program you hold, then type its balance. Balances are entered by hand; nothing here signs in to your card accounts." }));
+  const total = rows.reduce((t, w) => t + w.balance, 0);
+  $("wallet-total").textContent = rows.length ? pts(total) + " points across " + rows.length + (rows.length === 1 ? " program" : " programs") : "";
+  const chips = $("wallet-chips"); chips.replaceChildren();
+  const left = PROGRAMS.filter(p => !state.wallet.some(w => norm(w.name) === norm(p.name)));
+  if (left.length) chips.append(el("span", { class: "label", text: "Quick add" }), ...left.map(p => el("button", { class: "chip", type: "button", text: p.name, onclick: () => addProgram(p.name) })));
+  renderTiles();
+}
+
+/* ---------- trip plans ---------- */
+const TABS = [["plan", "Itinerary"], ["book", "Bookings"], ["budget", "Budget"], ["pack", "Packing"]];
+const trip = { id: null, meta: { start: "", days: 7 }, entries: [], unsub: [], tab: "plan", loaded: false };
+let pendingTrip = null;
+const money = n => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n || 0);
+const num = v => { const n = parseFloat(String(v).replace(/[^0-9.]/g, "")); return isFinite(n) && n > 0 ? n : 0; };
+const lsTripKey = id => "ptp.trip.v1." + id;
+const tripItem = () => state.items.find(i => i.id === trip.id) || { name: "Trip", exp: [] };
+function parseDay(s) { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+const fmtDate = (d, opt) => d.toLocaleDateString("en-US", opt || { weekday: "short", month: "short", day: "numeric" });
+function validMeta(d) { return { start: parseDay(d && d.start) ? d.start : "", days: Math.max(1, Math.min(30, parseInt(d && d.days) || 7)) }; }
+function validEntry(d, id) {
+  if (!d || typeof d.title !== "string" || !d.title.trim() || !["plan", "book", "cost", "pack"].includes(d.kind)) return null;
+  return { id, kind: d.kind, title: d.title.trim().slice(0, 120), added: +d.added || 0, note: String(d.note || "").slice(0, 300), src: String(d.src || ""),
+    time: /^\d\d:\d\d$/.test(d.time) ? d.time : "", day: Math.max(0, Math.min(30, parseInt(d.day) || 0)),
+    type: String(d.type || "Other").slice(0, 20), date: parseDay(d.date) ? d.date : "", conf: String(d.conf || "").slice(0, 40), program: String(d.program || "").slice(0, 50),
+    points: +d.points || 0, cash: +d.cash || 0, value: +d.value || 0, amount: +d.amount || 0, done: !!d.done };
+}
+function tripSay(text, isError) { const s = $("trip-status"); if (!s) return; s.textContent = text || ""; s.classList.toggle("is-error", !!isError); }
+function persistLocalTrip() { lsSet(lsTripKey(trip.id), { meta: trip.meta, entries: trip.entries }); }
+async function saveEntry(e) {
+  if (db) { const { id, ...body } = e; await db.doc("trips/" + trip.id + "/entries/" + id).set(body); }
+  else { trip.entries = [...trip.entries.filter(x => x.id !== e.id), e]; persistLocalTrip(); refreshTripBody(); }
+}
+async function deleteEntry(e) {
+  try {
+    if (db) await db.doc("trips/" + trip.id + "/entries/" + e.id).delete();
+    else { trip.entries = trip.entries.filter(x => x.id !== e.id); persistLocalTrip(); refreshTripBody(); }
+  } catch (err) { tripSay("Couldn't remove that. Try again.", true); }
+}
+async function changeEntry(e, patch) {
+  try { await saveEntry({ ...e, ...patch }); } catch (err) { tripSay("Couldn't save that change. Try again.", true); }
+}
+function closeTripSubs() { trip.unsub.forEach(u => { try { u(); } catch (e) {} }); trip.unsub = []; }
+function openTrip(id) {
+  if (!state.items.some(i => i.id === id)) return;
+  closeTripSubs();
+  Object.assign(trip, { id, meta: { start: "", days: 7 }, entries: [], loaded: false });
+  $("home").hidden = true; $("trip").hidden = false;
+  document.querySelector(".app").classList.add("in-trip");
+  try { if (location.hash !== "#trip-" + id) location.hash = "trip-" + id; } catch (e) {}
+  buildTrip();
+  if (db) {
+    const ref = db.doc("trips/" + id);
+    const slow = setTimeout(() => { if (!trip.loaded) tripSay("Still reaching your saved trip…"); }, 10000);
+    trip.unsub.push(() => clearTimeout(slow));
+    trip.unsub.push(ref.onSnapshot(snap => { if (snap.exists) { trip.meta = validMeta(snap.data()); buildForm(); refreshTripHead(); refreshTripBody(); } }, () => {}));
+    trip.unsub.push(ref.collection("entries").onSnapshot(snap => {
+      if (snap.metadata.fromCache && snap.empty && !trip.loaded) return;
+      if (!snap.metadata.fromCache) clearTimeout(slow);
+      trip.entries = snap.docs.map(d => validEntry(d.data(), d.id)).filter(Boolean);
+      if (!trip.loaded) { trip.loaded = true; tripSay(""); }
+      refreshTripBody();
+    }, () => { clearTimeout(slow); trip.loaded = true; refreshTripBody(); tripSay("Couldn't load this trip. Go back and open it again.", true); }));
+  } else {
+    const saved = lsGet(lsTripKey(id), {});
+    trip.meta = validMeta(saved.meta);
+    trip.entries = (Array.isArray(saved.entries) ? saved.entries : []).map(d => validEntry(d, d && d.id)).filter(Boolean);
+    trip.loaded = true;
+    buildForm(); refreshTripHead(); refreshTripBody();
+  }
+  window.scrollTo(0, 0);
+}
+function closeTrip() {
+  closeTripSubs(); trip.id = null;
+  $("trip").hidden = true; $("home").hidden = false;
+  document.querySelector(".app").classList.remove("in-trip");
+  try { if (location.hash) location.hash = ""; } catch (e) {}
+  render();
+}
+function fld(label, input, wide) { return el("label", { class: "fld" + (wide ? " wide" : "") }, el("span", { text: label }), input); }
+function dayLabel(n, long) {
+  if (!n) return "Ideas";
+  const start = parseDay(trip.meta.start);
+  if (!start) return "Day " + n;
+  const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + n - 1);
+  return "Day " + n + " · " + fmtDate(d, long ? { weekday: "long", month: "short", day: "numeric" } : undefined);
+}
+function daySelect(id, value, onchange) {
+  const s = el("select", { id, "aria-label": "Day", onchange });
+  for (let n = 0; n <= trip.meta.days; n++) s.append(el("option", { value: String(n), text: n ? dayLabel(n) : "Ideas (no day yet)" }));
+  s.value = String(value > trip.meta.days ? 0 : value);
+  return s;
+}
+function buildTrip() {
+  $("trip").replaceChildren(
+    el("button", { class: "back", type: "button", text: "← Back to wishlist", onclick: closeTrip }),
+    el("section", { class: "hero" },
+      el("span", { class: "label", text: "Trip plan" }),
+      el("h2", { class: "trip-name", id: "trip-name" }),
+      el("div", { class: "trip-meta" },
+        fld("Start date", el("input", { id: "trip-start", type: "date", onchange: onMeta })),
+        fld("Days", el("input", { id: "trip-days", type: "number", min: "1", max: "30", inputmode: "numeric", onchange: onMeta }))),
+      el("p", { id: "trip-season" })),
+    el("div", { class: "tabs", role: "tablist", "aria-label": "Trip sections" }, TABS.map(([k, label]) => el("button", { type: "button", role: "tab", id: "tab-" + k, text: label, onclick: () => setTab(k) }))),
+    el("form", { class: "addbar", id: "trip-form", onsubmit: onTripSubmit }),
+    el("div", { class: "list", id: "trip-body" }));
+  refreshTripHead(); setTab(trip.tab);
+}
+function setTab(k) {
+  trip.tab = TABS.some(t => t[0] === k) ? k : "plan";
+  TABS.forEach(([t]) => $("tab-" + t).setAttribute("aria-selected", String(t === trip.tab)));
+  buildForm(); refreshTripBody();
+}
+async function onMeta() {
+  trip.meta = validMeta({ start: $("trip-start").value, days: $("trip-days").value });
+  buildForm(); refreshTripHead(); refreshTripBody();
+  try { if (db) await db.doc("trips/" + trip.id).set({ start: trip.meta.start, days: trip.meta.days }); else persistLocalTrip(); }
+  catch (e) { tripSay("Couldn't save the dates. Try again.", true); }
+}
+function refreshTripHead() {
+  if (!$("trip-name")) return;
+  const item = tripItem();
+  $("trip-name").textContent = item.name;
+  if (document.activeElement !== $("trip-start")) $("trip-start").value = trip.meta.start;
+  if (document.activeElement !== $("trip-days")) $("trip-days").value = trip.meta.days;
+  const start = parseDay(trip.meta.start);
+  let text = "Pick a start date to see how the season looks and when award seats go on sale.";
+  if (start) {
+    const m = start.getMonth();
+    text = "";
+    if (item.exp.length) {
+      const b = bestAt(item, m), overall = pick(item, [...Array(12).keys()]);
+      text = MONTH_FULL[m] + " is " + LEVEL_WORD[b.s].toLowerCase() + (b.e ? " for " + b.e.name.toLowerCase() : " here") + ". ";
+      if (b.s < overall.s) text += "The best window is " + overall.e.name.toLowerCase() + ", " + overall.e.window + ". ";
+    }
+    const open = new Date(start.getFullYear(), start.getMonth(), start.getDate() - 330);
+    const full = { month: "short", day: "numeric", year: "numeric" };
+    text += start < now ? "" : open <= now ? "Award seats for " + fmtDate(start, full) + " are already on sale."
+      : "Most programs release seats for " + fmtDate(start, full) + " around " + fmtDate(open, full) + ", about 330 days ahead.";
+  }
+  $("trip-season").textContent = text;
+}
+function buildForm() {
+  const f = $("trip-form"); if (!f) return;
+  const inp = (id, ph, extra) => el("input", Object.assign({ id, type: "text", placeholder: ph, autocomplete: "off" }, extra || {}));
+  const row = el("div", { class: "frow" }), extras = el("div", { class: "chips" });
+  if (trip.tab === "plan") {
+    row.append(fld("Place or activity", inp("tf-title", "e.g. Fushimi Inari at sunrise", { maxlength: "120" }), true),
+      fld("When", daySelect("tf-day", 0)), fld("Time", el("input", { id: "tf-time", type: "time" })));
+    extras.append(el("button", { class: "chip", type: "button", text: "Suggest ideas with Claude", onclick: () => suggest("plan") }));
+  } else if (trip.tab === "book") {
+    const type = el("select", { id: "tf-type" }, ["Flight", "Hotel", "Car", "Activity", "Other"].map(t => el("option", { text: t })));
+    row.append(fld("Type", type), fld("What", inp("tf-title", "e.g. SFO to HND, business", { maxlength: "120" }), true),
+      fld("Date", el("input", { id: "tf-date", type: "date" })),
+      fld("Points used", inp("tf-points", "0", { inputmode: "numeric" })), fld("Program", inp("tf-program", "Which points", { maxlength: "50", list: "program-list" })),
+      fld("Cash paid ($)", inp("tf-cash", "Taxes, fees or price", { inputmode: "decimal" })), fld("Cash price ($)", inp("tf-value", "If paid without points", { inputmode: "decimal" })),
+      fld("Confirmation", inp("tf-conf", "Optional", { maxlength: "40" })),
+      el("datalist", { id: "program-list" }, state.wallet.map(w => el("option", { value: w.name }))));
+  } else if (trip.tab === "budget") {
+    row.append(fld("Other cost", inp("tf-title", "e.g. Rail pass, food, tours", { maxlength: "120" }), true), fld("Amount ($)", inp("tf-amount", "0", { inputmode: "decimal" })));
+  } else {
+    row.append(fld("Item to pack", inp("tf-title", "e.g. Travel adapter", { maxlength: "120" }), true));
+    extras.append(el("button", { class: "chip", type: "button", text: "Suggest a packing list with Claude", onclick: () => suggest("pack") }));
+  }
+  row.append(el("button", { class: "btn-gold", type: "submit", text: "Add" }));
+  f.replaceChildren(row, extras.children.length ? extras : "", el("div", { class: "status", id: "trip-status", role: "status" }));
+}
+async function onTripSubmit(ev) {
+  ev.preventDefault();
+  const v = id => ($(id) ? $(id).value : "");
+  const title = v("tf-title").trim();
+  if (!title) return tripSay("Type a name first.", true);
+  const kind = { plan: "plan", book: "book", budget: "cost", pack: "pack" }[trip.tab];
+  const e = validEntry({ kind, title, added: Date.now(), day: v("tf-day"), time: v("tf-time"), type: v("tf-type"), date: v("tf-date"), conf: v("tf-conf").trim(),
+    program: v("tf-program").trim(), points: Math.round(num(v("tf-points"))), cash: num(v("tf-cash")), value: num(v("tf-value")), amount: num(v("tf-amount")) }, newId(title));
+  try {
+    await saveEntry(e);
+    ["tf-title", "tf-time", "tf-date", "tf-conf", "tf-points", "tf-cash", "tf-value", "tf-amount"].forEach(id => { if ($(id)) $(id).value = ""; });
+    tripSay("Added " + e.title + "."); $("tf-title").focus();
+  } catch (err) { tripSay("Couldn't save that. Check your connection and try again.", true); }
+}
+const removeBtn = e => el("button", { class: "remove", type: "button", "aria-label": "Remove " + e.title, title: "Remove", text: "×", onclick: () => deleteEntry(e) });
+function block(title, sub, rows, emptyText) {
+  return el("section", { class: "block" }, el("div", { class: "block-head" }, el("h3", { text: title }), sub ? el("span", { text: sub }) : null),
+    rows.length ? rows : el("p", { text: emptyText }));
+}
+function refreshTripBody() {
+  const body = $("trip-body"); if (!body || !trip.id) return;
+  if (!trip.loaded) return body.replaceChildren(el("div", { class: "empty", text: "Loading this trip…" }));
+  const of = kind => trip.entries.filter(e => e.kind === kind).sort((a, b) => a.added - b.added);
+  const item = tripItem(), out = [];
+  if (trip.tab === "plan") {
+    const plans = of("plan").sort((a, b) => (a.time || "99").localeCompare(b.time || "99") || a.added - b.added);
+    const row = e => el("div", { class: "row" },
+      e.time ? el("span", { class: "row-time", text: e.time }) : null,
+      el("div", { class: "row-main" }, el("b", { text: e.title }), e.note ? el("small", { text: e.note }) : null, e.src === "claude" ? el("small", { text: "Suggested by Claude" }) : null),
+      daySelect(null, e.day, ev => changeEntry(e, { day: +ev.target.value })),
+      el("a", { href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.title + " " + item.name), target: "_blank", rel: "noopener", text: "Map" }),
+      removeBtn(e));
+    const ideas = plans.filter(e => !e.day || e.day > trip.meta.days);
+    out.push(block("Ideas", ideas.length + (ideas.length === 1 ? " idea" : " ideas") + " not on a day yet", ideas.map(row), "Add places you want to see, then move each one onto a day."));
+    for (let n = 1; n <= trip.meta.days; n++) out.push(block(dayLabel(n, true), "", plans.filter(e => e.day === n).map(row), "Nothing planned yet."));
+  } else if (trip.tab === "book") {
+    const rows = of("book").sort((a, b) => (a.date || "9").localeCompare(b.date || "9") || a.added - b.added).map(e => {
+      const cpp = e.points && e.value > e.cash ? (e.value - e.cash) / e.points * 100 : 0;
+      const d = parseDay(e.date);
+      return el("div", { class: "row" },
+        el("span", { class: "pill p1", text: e.type }),
+        el("div", { class: "row-main" }, el("b", { text: e.title }), el("small", { text: [d ? fmtDate(d, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "", e.conf ? "Conf. " + e.conf : ""].filter(Boolean).join(" · ") })),
+        el("div", { class: "row-num" }, [e.points ? e.points.toLocaleString("en-US") + " pts" + (e.program ? " " + e.program : "") : "", e.cash ? money(e.cash) : ""].filter(Boolean).join(" + ") || "No cost entered",
+          cpp ? el("small", { text: cpp.toFixed(1) + "¢ per point against " + money(e.value) }) : null),
+        removeBtn(e));
+    });
+    out.push(block("Flights and reservations", rows.length ? rows.length + " booked" : "", rows, "Add each flight, hotel or tour. Enter the points used and the cash price to see what your points were worth."));
+  } else if (trip.tab === "budget") {
+    const books = of("book"), costs = of("cost");
+    const used = books.reduce((t, e) => t + e.points, 0);
+    const cash = books.reduce((t, e) => t + e.cash, 0) + costs.reduce((t, e) => t + e.amount, 0);
+    const saved = books.reduce((t, e) => t + (e.points && e.value > e.cash ? e.value - e.cash : 0), 0);
+    const byProg = {}; books.forEach(e => { if (e.points) byProg[e.program || "Unnamed program"] = (byProg[e.program || "Unnamed program"] || 0) + e.points; });
+    out.push(el("div", { class: "tiles" },
+      el("div", { class: "tile" }, el("span", { text: "Cash" }), el("b", { text: money(cash) }), el("span", { text: "Bookings plus other costs" })),
+      el("div", { class: "tile" }, el("span", { text: "Points" }), el("b", { text: pts(used) }), el("span", { text: Object.entries(byProg).map(([k, n]) => k + " " + n.toLocaleString("en-US")).join(" · ") || "No points bookings yet" })),
+      el("div", { class: "tile" }, el("span", { text: "Covered by points" }), el("b", { text: money(saved) }), el("span", { text: saved && used ? (saved / used * 100).toFixed(1) + "¢ per point overall" : "Needs a cash price on a points booking" }))));
+    const need = Object.entries(byProg);
+    if (need.length) out.push(block("Points check", "Against your wallet", need.map(([k, n]) => {
+      const w = findProgram(k), short = w ? n - w.balance : 0;
+      return el("div", { class: "row" },
+        el("div", { class: "row-main" }, el("b", { text: k }), el("small", { text: w ? "Needs " + pts(n) + " of " + pts(w.balance) + " in " + w.name + "." : "Needs " + pts(n) + ". This program is not in your wallet." })),
+        el("span", { class: "pill " + (!w ? "p0" : short > 0 ? "p1" : "p3"), text: !w ? "Not tracked" : short > 0 ? "Short " + pts(short) : "Covered" }));
+    }), ""));
+    out.push(block("Bookings", "", books.map(e => el("div", { class: "row" }, el("div", { class: "row-main" }, el("b", { text: e.title })),
+      el("div", { class: "row-num", text: [e.points ? e.points.toLocaleString("en-US") + " pts" : "", e.cash ? money(e.cash) : ""].filter(Boolean).join(" + ") || "—" }))), "Bookings you add show up here."));
+    out.push(block("Other costs", "", costs.map(e => el("div", { class: "row" }, el("div", { class: "row-main" }, el("b", { text: e.title })), el("div", { class: "row-num", text: money(e.amount) }), removeBtn(e))), "Add food, transport, tours and anything else paid in cash."));
+  } else {
+    const packs = of("pack"), done = packs.filter(e => e.done).length;
+    out.push(block("Packing list", packs.length ? done + " of " + packs.length + " packed" : "", packs.map(e => el("label", { class: "row" + (e.done ? " is-done" : "") },
+      el("input", { type: "checkbox", checked: e.done, onchange: ev => changeEntry(e, { done: ev.target.checked }) }),
+      el("div", { class: "row-main" }, el("b", { text: e.title })), removeBtn(e))), "Add what you need to bring, then tick things off as you pack."));
+  }
+  body.replaceChildren(...out);
+}
+async function suggest(kind) {
+  if (state.busy) return;
+  state.busy = true;
+  tripSay(kind === "plan" ? "Asking Claude for ideas…" : "Asking Claude for a packing list…");
+  try {
+    const sample = window.claude && typeof window.claude.use === "function"
+      ? await Promise.race([window.claude.use("sample"), new Promise(r => setTimeout(() => r(null), 8000))]) : null;
+    if (!sample) return tripSay("Suggestions need Claude and aren't available in this view.", true);
+    const item = tripItem(), start = parseDay(trip.meta.start);
+    const when = start ? "in " + MONTH_FULL[start.getMonth()] : "at an undecided time of year";
+    const have = trip.entries.filter(e => e.kind === kind).map(e => e.title).slice(0, 40).join("; ").replace(/["\\\n]/g, " ");
+    const place = (item.name + (item.country ? " (" + item.country + ")" : "")).replace(/["\\\n]/g, " ");
+    const prompt = kind === "plan"
+      ? 'Suggest 8 specific things to see or do on a ' + trip.meta.days + '-day trip to ' + place + ' ' + when + '. Favor what is best in that season. Skip anything already listed: ' + (have || "nothing yet")
+        + '. Return only JSON: {"items": [{"title": name of the place or activity, at most 8 words, "note": one practical sentence under 20 words}]}'
+      : 'Write a packing list of 15 items for a ' + trip.meta.days + '-day trip to ' + place + ' ' + when + '. Include weather-specific and destination-specific items, not generic basics like underwear. Skip anything already listed: ' + (have || "nothing yet")
+        + '. Return only JSON: {"items": [{"title": the item, at most 6 words}]}';
+    const v = await sample.json(prompt);
+    const list = Array.isArray(v && v.items) ? v.items.slice(0, kind === "plan" ? 8 : 18) : [];
+    let n = 0;
+    for (const x of list) {
+      const title = typeof x === "string" ? x : String(x && x.title || "");
+      const e = validEntry({ kind, title, note: x && typeof x.note === "string" ? x.note : "", day: 0, src: "claude", added: Date.now() + n }, newId(title));
+      if (e) { await saveEntry(e); n++; }
+    }
+    tripSay(n ? "Added " + n + (kind === "plan" ? " ideas. Move the ones you like onto a day." : " items.") : "Claude didn't return anything usable. Try again.", !n);
+  } catch (e) { tripSay("That didn't work. Try again in a minute.", true); }
+  finally { state.busy = false; }
+}
+
+/* ---------- actions ---------- */
+async function askClaude(place) {
+  if (!(window.claude && typeof window.claude.use === "function")) return null;
+  const sample = await Promise.race([window.claude.use("sample"), new Promise(r => setTimeout(() => r(null), 8000))]);
+  if (!sample) return null;
+  const prompt = 'You are a travel-season expert. For the destination "' + place.replace(/["\\\n]/g, " ") + '", list the 1 to 4 best reasons to time a trip there '
+    + '(seasonal experiences such as blossom, foliage, festivals, wildlife, skiing, dry season). Return only JSON, no prose: '
+    + '{"name": canonical place name, "country": country or region, "experiences": [{"name": at most 4 words, '
+    + '"months": a string of exactly 12 digits for Jan to Dec where 3 = peak, 2 = good, 1 = shoulder, 0 = off, '
+    + '"window": short text like "Late Mar – early Apr", "note": one practical sentence under 30 words}], '
+    + '"avoid": one sentence on when to avoid and why, or "", "airport": IATA code of the main international airport, "lat": latitude number, "lon": longitude number}. If this is not a real place people travel to, return {"error": "not a place"}.';
+  const v = await sample.json(prompt);
+  if (!v || v.error || !Array.isArray(v.experiences)) return { error: true };
+  const item = validItem({ code: v.airport, lat: v.lat, lon: v.lon, name: String(v.name || place).slice(0, 60), country: String(v.country || "").slice(0, 60), avoid: String(v.avoid || "").slice(0, 240), source: "claude",
+    exp: v.experiences.slice(0, 4).map(e => ({ name: String(e && e.name || "").slice(0, 40), months: String(e && e.months || ""), window: String(e && e.window || "").slice(0, 40), note: String(e && e.note || "").slice(0, 240) })) }, null);
+  return item && item.exp.length ? item : { error: true };
+}
+async function addDestination(text) {
+  const place = String(text || "").trim().slice(0, 60);
+  if (!place || state.busy || !state.ready) return;
+  const g = findGuide(place);
+  if (g && state.items.some(i => i.key === g.key)) return say(g.name + " is already on your wishlist.");
+  if (!g && state.items.some(i => norm(i.name) === norm(place))) return say(place + " is already on your wishlist.");
+  state.busy = true; render();
+  try {
+    let item;
+    if (g) item = fromGuide(g);
+    else {
+      say("Looking up the best time to visit " + place + "…");
+      let found = null;
+      try { found = await askClaude(place); } catch (e) { found = null; }
+      if (found && found.error) { say("Couldn't find season info for “" + place + "”. Check the spelling or try a nearby city or country.", true); return; }
+      item = found || { name: place, country: "", avoid: "", source: "manual", exp: [] };
+    }
+    item.id = newId(item.name); item.added = Date.now();
+    await saveItem(item);
+    $("dest-input").value = "";
+    say("Added " + item.name + ".");
+  } catch (e) {
+    say("Couldn't save that. Check your connection and try again.", true);
+  } finally { state.busy = false; render(); }
+}
+async function lookupAgain(item) {
+  if (state.busy) return;
+  state.busy = true; say("Looking up the best time to visit " + item.name + "…");
+  try {
+    const found = await askClaude(item.name);
+    if (found && !found.error) { await saveItem({ ...found, id: item.id, added: item.added }); say("Updated " + item.name + "."); }
+    else say("Season lookup isn't available here. Open this page in Claude and try again.", true);
+  } catch (e) { say("Season lookup didn't work. Try again in a minute.", true); }
+  finally { state.busy = false; render(); }
+}
+async function removeItem(item) {
+  try { await deleteItem(item); } catch (e) { return say("Couldn't remove that. Try again.", true); }
+  lastRemoved = item;
+  $("toast-text").textContent = "Removed " + item.name + ".";
+  $("toast").hidden = false;
+  clearTimeout(removeItem.t); removeItem.t = setTimeout(() => { $("toast").hidden = true; lastRemoved = null; }, 7000);
+}
+
+function start(saved) {
+  const set = lsGet(LS_SET, {});
+  state.months = Array.isArray(set.months) ? set.months.filter(m => Number.isInteger(m) && m >= 0 && m < 12) : [];
+  state.flexible = !!set.flexible; state.hideOff = !!set.hideOff;
+  state.home = /^[A-Z]{3}$/.test(set.home) ? set.home : "";
+  state.view = ["dash", "wish", "wallet"].includes(saved && saved.view) ? saved.view : ["dash", "wish", "wallet"].includes(set.view) ? set.view : "dash";
+  document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+  $("see-all").addEventListener("click", () => setView("wish"));
+  $("home-code").addEventListener("change", e => {
+    const code = e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3);
+    state.home = code.length === 3 ? code : ""; e.target.value = state.home; saveSettings(); render();
+    if (state.home && !AIRPORTS[state.home]) say("I don't have " + state.home + " on the map yet, so no route line is drawn. Everything else works.");
+    else say("");
+  });
+  if (saved && typeof saved.draft === "string") $("dest-input").value = saved.draft;
+  if (saved && typeof saved.tab === "string") trip.tab = saved.tab;
+  const fromHash = () => (/^#trip-[a-z0-9-]+$/.test(location.hash) ? location.hash.slice(6) : null);
+  pendingTrip = (saved && typeof saved.trip === "string" && saved.trip) || fromHash();
+  window.addEventListener("hashchange", () => {
+    const id = fromHash();
+    if (id && id !== trip.id) { if (state.ready) openTrip(id); else pendingTrip = id; }
+    else if (!id && trip.id) closeTrip();
+  });
+  $("add-form").addEventListener("submit", e => { e.preventDefault(); addDestination($("dest-input").value); });
+  $("wallet-form").addEventListener("submit", e => { e.preventDefault(); addProgram($("wallet-name").value); });
+  renderWallet();
+  $("flexible").addEventListener("change", e => { state.flexible = e.target.checked; saveSettings(); render(); });
+  $("hide-off").addEventListener("change", e => { state.hideOff = e.target.checked; saveSettings(); render(); });
+  $("clear-months").addEventListener("click", () => { state.months = []; saveSettings(); render(); });
+  $("keep-examples").addEventListener("click", async () => {
+    try { for (const k of EXAMPLE_KEYS) { const it = fromGuide(GUIDE.find(g => g.key === k)); it.id = newId(it.name); it.added = Date.now(); await saveItem(it); } say("Saved the four examples to your wishlist."); }
+    catch (e) { say("Couldn't save those. Try again.", true); }
+  });
+  $("toast-undo").addEventListener("click", async () => {
+    const it = lastRemoved; lastRemoved = null; $("toast").hidden = true;
+    if (it) { try { await saveItem(it); } catch (e) { say("Couldn't restore that.", true); } }
+  });
+  render();
+  initStore();
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ draft: $("dest-input").value, trip: trip.id, tab: trip.tab, view: state.view }));
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+</script>
+</body>
+</html>
