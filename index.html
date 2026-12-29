@@ -293,6 +293,11 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .bal { background: var(--bg); border: 1px solid transparent; border-radius: 10px; padding: 8px 10px; width: 130px; text-align: right; font: 700 16px/1.2 var(--font-display); }
 .bal:focus { border-color: var(--forest); outline: none; }
 #wallet .listhead { padding: 0; }
+.party-add { display: flex; gap: 8px; margin-top: 10px; }
+.party-add input { flex: 1 1 auto; min-width: 0; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: #fff; padding: 0 10px; font: inherit; }
+.edit-row { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 4px; }
+.edit-row .fld { flex: 1 1 130px; }
+.row.is-paid .row-main b, .row.is-paid .row-num { color: var(--muted); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .tile { background: var(--card); border-radius: 22px; padding: 16px 18px; }
 .tile b { display: block; font: 500 28px/1.1 var(--font-display); }
@@ -1570,7 +1575,8 @@ function validMeta(d) {
   const start = parseDay(d.start) ? d.start : "", days = Math.max(1, Math.min(30, parseInt(d.days) || 7));
   const mo = v => { const n = parseInt(v); return n >= 0 && n <= 11 ? n : null; };
   return { start, days, daysMax: Math.max(days, Math.min(30, parseInt(d.daysMax) || days)),
-    mode: MODES.some(m => m[0] === d.mode) ? d.mode : (start ? "dates" : "peak"), m1: mo(d.m1), m2: mo(d.m2), alert: !!d.alert, est: /^[1-3]{5}$/.test(d.est || "") ? d.est : "22222" };
+    mode: MODES.some(m => m[0] === d.mode) ? d.mode : (start ? "dates" : "peak"), m1: mo(d.m1), m2: mo(d.m2), alert: !!d.alert, est: /^[1-3]{5}$/.test(d.est || "") ? d.est : "22222",
+    party: (Array.isArray(d.party) ? d.party : []).map(x => String(x).trim().slice(0, 24)).filter((x, i, a) => x && x.toLowerCase() !== "us" && a.indexOf(x) === i).slice(0, 5) };
 }
 /* Which months a trip can happen in, from how the couple said they can travel. */
 function peakMonths(item) {
@@ -1668,7 +1674,8 @@ function validEntry(d, id) {
   return { id, kind: d.kind, title: d.title.trim().slice(0, 120), added: +d.added || 0, note: String(d.note || "").slice(0, 300), src: String(d.src || ""),
     time: /^\d\d:\d\d$/.test(d.time) ? d.time : "", day: Math.max(0, Math.min(30, parseInt(d.day) || 0)),
     type: String(d.type || "Other").slice(0, 20), date: parseDay(d.date) ? d.date : "", conf: String(d.conf || "").slice(0, 40), program: String(d.program || "").slice(0, 50),
-    points: +d.points || 0, cash: +d.cash || 0, value: +d.value || 0, amount: +d.amount || 0, done: !!d.done };
+    points: +d.points || 0, cash: +d.cash || 0, value: +d.value || 0, amount: +d.amount || 0, done: !!d.done,
+    who: String(d.who || "").slice(0, 24), by: String(d.by || "").slice(0, 24), pay: ["paid", "due", "day"].includes(d.pay) ? d.pay : (d.kind === "book" ? "paid" : "day"), due: parseDay(d.due) ? d.due : "" };
 }
 function tripSay(text, isError) { const s = $("trip-status"); if (!s) return; s.textContent = text || ""; s.classList.toggle("is-error", !!isError); }
 function persistLocalTrip() { lsSet(lsTripKey(trip.id), { meta: trip.meta, entries: trip.entries }); }
@@ -1777,10 +1784,10 @@ function buildWhen(force) {              // the fields under "When can you go?",
 async function onMeta() {
   const cur = trip.meta, v = (id, fallback) => $(id) ? $(id).value : fallback;
   trip.meta = validMeta({ mode: cur.mode, start: v("trip-start", cur.start), days: v("trip-days", cur.days), daysMax: v("trip-days-max", cur.daysMax),
-    m1: v("trip-m1", cur.m1), m2: v("trip-m2", cur.m2), alert: $("trip-alert") ? $("trip-alert").checked : cur.alert, est: cur.est });
+    m1: v("trip-m1", cur.m1), m2: v("trip-m2", cur.m2), alert: $("trip-alert") ? $("trip-alert").checked : cur.alert, est: cur.est, party: cur.party });
   buildForm(); refreshTripHead(); refreshTripBody();
   const m = trip.meta;
-  try { if (db) await db.doc("trips/" + trip.id).set({ start: m.start, days: m.days, daysMax: m.daysMax, mode: m.mode, m1: m.m1, m2: m.m2, alert: m.alert, est: m.est }); else persistLocalTrip(); }
+  try { if (db) await db.doc("trips/" + trip.id).set({ start: m.start, days: m.days, daysMax: m.daysMax, mode: m.mode, m1: m.m1, m2: m.m2, alert: m.alert, est: m.est, party: m.party }); else persistLocalTrip(); }
   catch (e) { tripSay("Couldn't save that. Try again.", true); }
 }
 function refreshTripHead() {
@@ -1835,7 +1842,7 @@ function buildForm() {
   const row = el("div", { class: "frow" }), extras = el("div", { class: "chips" });
   if (trip.tab === "plan") {
     row.append(fld("Place or activity", inp("tf-title", "e.g. Fushimi Inari at sunrise", { maxlength: "120" }), true),
-      fld("When", daySelect("tf-day", 0)), fld("Time", el("input", { id: "tf-time", type: "time" })));
+      fld("When", daySelect("tf-day", 0)), fld("Time", el("input", { id: "tf-time", type: "time" })), ...moneyFields(false));
     extras.append(el("button", { class: "chip", type: "button", text: hasClaude() ? "Suggest ideas with Claude" : "Suggest ideas", onclick: () => suggest("plan") }));
   } else if (trip.tab === "book") {
     const type = el("select", { id: "tf-type" }, ["Flight", "Hotel", "Car", "Activity", "Other"].map(t => el("option", { text: t })));
@@ -1843,10 +1850,10 @@ function buildForm() {
       fld("Date", el("input", { id: "tf-date", type: "date" })),
       fld("Points used", inp("tf-points", "0", { inputmode: "numeric" })), fld("Program", inp("tf-program", "Which points", { maxlength: "50", list: "program-list" })),
       fld("Cash paid ($)", inp("tf-cash", "Taxes, fees or price", { inputmode: "decimal" })), fld("Cash price ($)", inp("tf-value", "If paid without points", { inputmode: "decimal" })),
-      fld("Confirmation", inp("tf-conf", "Optional", { maxlength: "40" })),
+      fld("Confirmation", inp("tf-conf", "Optional", { maxlength: "40" })), ...moneyFields("paid"),
       el("datalist", { id: "program-list" }, state.wallet.map(w => el("option", { value: w.name }))));
   } else if (trip.tab === "budget") {
-    row.append(fld("Other cost", inp("tf-title", "e.g. Rail pass, food, tours", { maxlength: "120" }), true), fld("Amount ($)", inp("tf-amount", "0", { inputmode: "decimal" })));
+    row.append(fld("Other cost", inp("tf-title", "e.g. Rail pass, food, tours", { maxlength: "120" }), true), fld("Amount ($)", inp("tf-amount", "0", { inputmode: "decimal" })), ...moneyFields("day"));
     extras.append(el("button", { class: "chip", type: "button", "aria-expanded": String(!!trip.costOpen), text: trip.costOpen ? "Hide suggested costs" : "Suggest typical costs", onclick: suggestCosts }));
   } else {
     row.append(fld("Item to pack", inp("tf-title", "e.g. Travel adapter", { maxlength: "120" }), true));
@@ -1865,10 +1872,11 @@ async function onTripSubmit(ev) {
   if (!title) return tripSay("Type a name first.", true);
   const kind = { plan: "plan", book: "book", budget: "cost", pack: "pack" }[trip.tab];
   const e = validEntry({ kind, title, added: Date.now(), day: v("tf-day"), time: v("tf-time"), type: v("tf-type"), date: v("tf-date"), conf: v("tf-conf").trim(),
-    program: v("tf-program").trim(), points: Math.round(num(v("tf-points"))), cash: num(v("tf-cash")), value: num(v("tf-value")), amount: num(v("tf-amount")) }, newId(title));
+    program: v("tf-program").trim(), points: Math.round(num(v("tf-points"))), cash: num(v("tf-cash")), value: num(v("tf-value")), amount: num(v("tf-amount")),
+    who: v("tf-who"), by: v("tf-by"), pay: v("tf-pay"), due: v("tf-due") || (v("tf-pay") === "due" ? twoWeeksBefore() : "") }, newId(title));
   try {
     await saveEntry(e);
-    ["tf-title", "tf-time", "tf-date", "tf-conf", "tf-points", "tf-cash", "tf-value", "tf-amount"].forEach(id => { if ($(id)) $(id).value = ""; });
+    ["tf-title", "tf-time", "tf-date", "tf-conf", "tf-points", "tf-cash", "tf-value", "tf-amount", "tf-due"].forEach(id => { if ($(id)) $(id).value = ""; });
     tripSay("Added " + e.title + "."); $("tf-title").focus();
   } catch (err) { tripSay("Couldn't save that. Check your connection and try again.", true); }
 }
@@ -1941,6 +1949,87 @@ function estimateBlock(item) {
     el("p", { class: "fine", text: "Rough cash prices, not live. Flights booked with points come off this total." }));
   return box;
 }
+/* ---------- who is going, who pays, and when the money leaves ---------- */
+const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const couples = () => ["us", ...trip.meta.party];
+const whoOf = e => e.who === "us" || trip.meta.party.includes(e.who) ? e.who : "";
+const payerOf = e => trip.meta.party.includes(e.by) ? e.by : "us";
+const amtOf = e => e.kind === "book" ? e.cash : e.kind === "cost" ? e.amount : 0;
+const shareOf = (e, c) => { const w = whoOf(e); return w ? (w === c ? amtOf(e) : 0) : amtOf(e) / couples().length; };
+const whoLabel = w => !w ? "Everyone" : w === "us" ? "Just us" : "Just " + w;
+const fullDay = d => fmtDate(d, { month: "short", day: "numeric", year: "numeric" });
+function twoWeeksBefore() { const s = parseDay(trip.meta.start); return s ? isoDay(new Date(s.getFullYear(), s.getMonth(), s.getDate() - 14)) : ""; }
+function dueDay(e) { return e.pay === "paid" ? null : parseDay(e.pay === "due" ? e.due : "") || parseDay(e.date) || parseDay(trip.meta.start); }
+function payLine(e) {
+  const d = parseDay(e.due), mine = payerOf(e) === "us", done = e.pay === "paid";
+  const parts = [done ? "Paid" : e.pay === "due" ? (d ? "Due " + fullDay(d) : "Due later") : "Pay during the trip"];
+  if (trip.meta.party.length) parts.push(whoLabel(whoOf(e)), mine ? (done ? "we paid" : "we pay") : payerOf(e) + (done ? " paid" : " pays"));
+  return parts.join(" · ");
+}
+function pickList(id, label, options, value, onchange) {
+  const sel = el("select", { id, "aria-label": label, onchange }, options.map(([v, t]) => el("option", { value: v, text: t })));
+  sel.value = value || options[0][0];
+  return sel;
+}
+const whoSelect = (id, value, onchange) => pickList(id, "Who it is for", [["", "Everyone"], ["us", "Just us"], ...trip.meta.party.map(n => [n, "Just " + n])], value, onchange);
+const bySelect = (id, value, onchange) => pickList(id, "Who pays", [["", "Us"], ...trip.meta.party.map(n => [n, n])], value === "us" ? "" : value, onchange);
+const PAY_OPTS = [["paid", "Paid already"], ["due", "Due before the trip"], ["day", "Pay during the trip"]];
+function moneyFields(pay) {             // extra form fields: who it is for, and for anything with a price, who pays and when
+  const out = [], party = trip.meta.party.length;
+  if (party) out.push(fld("For", whoSelect("tf-who", "")));
+  if (!pay) return out;
+  if (party) out.push(fld("Booked by", bySelect("tf-by", "")));
+  out.push(fld("Payment", pickList("tf-pay", "Payment", PAY_OPTS, pay)), fld("Due date (if later)", el("input", { id: "tf-due", type: "date" })));
+  return out;
+}
+function dayBookings(books, n) {         // flights, hotels and tours show on the day they happen
+  const s = parseDay(trip.meta.start); if (!s) return [];
+  const iso = isoDay(new Date(s.getFullYear(), s.getMonth(), s.getDate() + n - 1));
+  return books.filter(b => b.date === iso).map(b => el("div", { class: "row" }, el("span", { class: "pill p1", text: b.type }),
+    el("div", { class: "row-main" }, el("b", { text: b.title }), el("small", { text: ["Booked", b.conf ? "Conf. " + b.conf : "", trip.meta.party.length ? whoLabel(whoOf(b)) : ""].filter(Boolean).join(" · ") }))));
+}
+function partyBlock() {
+  const p = trip.meta.party;
+  const input = el("input", { type: "text", maxlength: "24", placeholder: "e.g. The Smiths", autocomplete: "off", "aria-label": "Add another couple" });
+  const add = () => { const name = input.value.trim(); if (!name) return; trip.meta.party = [...p, name]; onMeta(); };
+  input.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); add(); } });
+  return el("section", { class: "block" }, el("div", { class: "block-head" }, el("h3", { text: "Who's going" }), el("span", { text: p.length ? (p.length + 1) + " couples" : "Just us" })),
+    el("div", { class: "chips" }, el("span", { class: "chip", "aria-pressed": "true", text: "Us" }),
+      p.map(n => el("button", { class: "chip", type: "button", "aria-label": "Remove " + n, title: "Remove " + n, text: n + " ×", onclick: () => { trip.meta.party = p.filter(x => x !== n); onMeta(); } }))),
+    p.length >= 5 ? null : el("div", { class: "party-add" }, input, el("button", { class: "chip", type: "button", text: "Add a couple", onclick: add })));
+}
+function moneyBlocks(books, costs) {
+  const all = [...books.filter(e => e.cash), ...costs], party = trip.meta.party, sum = (list, f) => list.reduce((t, e) => t + f(e), 0), out = [];
+  const far = new Date(9999, 0, 1), byDue = (a, b) => (dueDay(a) || far) - (dueDay(b) || far) || a.added - b.added;
+  const total = sum(all, amtOf), ours = sum(all, e => shareOf(e, "us")), mine = all.filter(e => payerOf(e) === "us");
+  const paid = sum(mine.filter(e => e.pay === "paid"), amtOf), later = mine.filter(e => e.pay !== "paid" && amtOf(e)).sort(byDue), toCome = sum(later, amtOf);
+  const next = later[0], nd = next && dueDay(next);
+  out.push(el("div", { class: "tiles" },
+    el("div", { class: "tile" }, el("span", { text: party.length ? "Our share" : "Trip cost" }), el("b", { text: money(ours) }), el("span", { text: party.length ? "Whole group " + money(total) : "Bookings plus other costs" })),
+    el("div", { class: "tile" }, el("span", { text: "Paid so far" }), el("b", { text: money(paid) }), el("span", { text: party.length ? "Paid by us, for anyone" : "Already out of pocket" })),
+    el("div", { class: "tile" }, el("span", { text: "Still to come" }), el("b", { text: money(toCome) }), el("span", { text: next ? "Next: " + money(amtOf(next)) + (next.pay === "due" && nd ? " on " + fullDay(nd) : " during the trip") : "Nothing left to pay" }))));
+  if (party.length) out.push(block("Settle up", "Once everything listed is paid", party.map(c => {
+    const bal = Math.round(sum(all.filter(e => payerOf(e) === "us"), e => shareOf(e, c)) - sum(all.filter(e => payerOf(e) === c), e => shareOf(e, "us")));
+    return el("div", { class: "row" }, el("div", { class: "row-main" }, el("b", { text: c })),
+      el("span", { class: "pill " + (bal > 0 ? "p3" : bal < 0 ? "p1" : "p0"), text: bal > 0 ? "Owes us " + money(bal) : bal < 0 ? "We owe " + money(-bal) : "All square" }));
+  }), ""));
+  const rows = [...all].sort((a, b) => (a.pay === "paid") - (b.pay === "paid") || byDue(a, b)).map(e => {
+    const open = trip.editId === e.id, share = shareOf(e, "us");
+    return el("div", { class: "row" + (e.pay === "paid" ? " is-paid" : "") },
+      el("div", { class: "row-main" }, el("b", { text: e.title }), el("small", { text: payLine(e) })),
+      el("div", { class: "row-num" }, money(amtOf(e)), party.length && Math.round(share) !== Math.round(amtOf(e)) ? el("small", { text: "Our share " + money(share) }) : null),
+      e.pay === "paid" ? null : el("button", { class: "chip", type: "button", text: "Mark paid", onclick: () => changeEntry(e, { pay: "paid" }) }),
+      el("button", { class: "chip", type: "button", "aria-expanded": String(open), text: open ? "Done" : "Edit", onclick: () => { trip.editId = open ? null : e.id; refreshTripBody(); } }),
+      e.kind === "cost" ? removeBtn(e) : null,
+      open ? el("div", { class: "edit-row" },
+        fld("Payment", pickList(null, "Payment", PAY_OPTS, e.pay, ev => changeEntry(e, { pay: ev.target.value, due: ev.target.value === "due" ? (e.due || twoWeeksBefore()) : e.due }))),
+        e.pay === "due" ? fld("Due date", el("input", { type: "date", value: e.due, onchange: ev => changeEntry(e, { due: ev.target.value }) })) : null,
+        party.length ? fld("For", whoSelect(null, whoOf(e), ev => changeEntry(e, { who: ev.target.value }))) : null,
+        party.length ? fld("Booked by", bySelect(null, payerOf(e), ev => changeEntry(e, { by: ev.target.value }))) : null) : null);
+  });
+  out.push(block("Payments", all.length ? "Soonest first" : "", rows, "Add a booking or a cost and it shows here with when it is due."));
+  return out;
+}
 function block(title, sub, rows, emptyText) {
   return el("section", { class: "block" }, el("div", { class: "block-head" }, el("h3", { text: title }), sub ? el("span", { text: sub }) : null),
     rows.length ? rows : el("p", { text: emptyText }));
@@ -1957,18 +2046,19 @@ function refreshTripBody() {
       e.time ? el("span", { class: "row-time", text: e.time }) : null,
       el("div", { class: "row-main" }, el("b", { text: e.title }), e.note ? el("small", { text: e.note }) : null, e.src === "claude" ? el("small", { text: "Suggested by Claude" }) : null),
       daySelect(null, e.day, ev => changeEntry(e, { day: +ev.target.value })),
+      trip.meta.party.length ? whoSelect(null, whoOf(e), ev => changeEntry(e, { who: ev.target.value })) : null,
       el("a", { href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.title + " " + item.name), target: "_blank", rel: "noopener", text: "Map" }),
       removeBtn(e));
     const ideas = plans.filter(e => !e.day || e.day > trip.meta.days);
     out.push(block("Ideas", ideas.length + (ideas.length === 1 ? " idea" : " ideas") + " not on a day yet", ideas.map(row), "Add places you want to see, then move each one onto a day."));
-    for (let n = 1; n <= trip.meta.days; n++) out.push(block(dayLabel(n, true), "", plans.filter(e => e.day === n).map(row), "Nothing planned yet."));
+    for (let n = 1; n <= trip.meta.days; n++) out.push(block(dayLabel(n, true), "", [...dayBookings(of("book"), n), ...plans.filter(e => e.day === n).map(row)], "Nothing planned yet."));
   } else if (trip.tab === "book") {
     const rows = of("book").sort((a, b) => (a.date || "9").localeCompare(b.date || "9") || a.added - b.added).map(e => {
       const cpp = e.points && e.value > e.cash ? (e.value - e.cash) / e.points * 100 : 0;
       const d = parseDay(e.date);
       return el("div", { class: "row" },
         el("span", { class: "pill p1", text: e.type }),
-        el("div", { class: "row-main" }, el("b", { text: e.title }), el("small", { text: [d ? fmtDate(d, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "", e.conf ? "Conf. " + e.conf : ""].filter(Boolean).join(" · ") })),
+        el("div", { class: "row-main" }, el("b", { text: e.title }), el("small", { text: [d ? fmtDate(d, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "", e.conf ? "Conf. " + e.conf : "", e.cash ? payLine(e) : ""].filter(Boolean).join(" · ") })),
         el("div", { class: "row-num" }, [e.points ? e.points.toLocaleString("en-US") + " pts" + (e.program ? " " + e.program : "") : "", e.cash ? money(e.cash) : ""].filter(Boolean).join(" + ") || "No cost entered",
           cpp ? el("small", { text: cpp.toFixed(1) + "¢ per point against " + money(e.value) }) : null),
         removeBtn(e));
@@ -1976,13 +2066,11 @@ function refreshTripBody() {
     out.push(block("Flights and reservations", rows.length ? rows.length + " booked" : "", rows, "Add each flight, hotel or tour. Enter the points used and the cash price to see what your points were worth."));
   } else if (trip.tab === "budget") {
     const books = of("book"), costs = of("cost");
-    out.push(estimateBlock(item));
     const used = books.reduce((t, e) => t + e.points, 0);
-    const cash = books.reduce((t, e) => t + e.cash, 0) + costs.reduce((t, e) => t + e.amount, 0);
     const saved = books.reduce((t, e) => t + (e.points && e.value > e.cash ? e.value - e.cash : 0), 0);
     const byProg = {}; books.forEach(e => { if (e.points) byProg[e.program || "Unnamed program"] = (byProg[e.program || "Unnamed program"] || 0) + e.points; });
+    out.push(partyBlock(), ...moneyBlocks(books, costs), estimateBlock(item));
     out.push(el("div", { class: "tiles" },
-      el("div", { class: "tile" }, el("span", { text: "Cash" }), el("b", { text: money(cash) }), el("span", { text: "Bookings plus other costs" })),
       el("div", { class: "tile" }, el("span", { text: "Points" }), el("b", { text: pts(used) }), el("span", { text: Object.entries(byProg).map(([k, n]) => k + " " + n.toLocaleString("en-US")).join(" · ") || "No points bookings yet" })),
       el("div", { class: "tile" }, el("span", { text: "Covered by points" }), el("b", { text: money(saved) }), el("span", { text: saved && used ? (saved / used * 100).toFixed(1) + "¢ per point overall" : "Needs a cash price on a points booking" }))));
     const need = Object.entries(byProg);
@@ -1992,9 +2080,6 @@ function refreshTripBody() {
         el("div", { class: "row-main" }, el("b", { text: k }), el("small", { text: w ? "Needs " + pts(n) + " of " + pts(w.balance) + " in " + w.name + "." : "Needs " + pts(n) + ". This program is not in your wallet." })),
         el("span", { class: "pill " + (!w ? "p0" : short > 0 ? "p1" : "p3"), text: !w ? "Not tracked" : short > 0 ? "Short " + pts(short) : "Covered" }));
     }), ""));
-    out.push(block("Bookings", "", books.map(e => el("div", { class: "row" }, el("div", { class: "row-main" }, el("b", { text: e.title })),
-      el("div", { class: "row-num", text: [e.points ? e.points.toLocaleString("en-US") + " pts" : "", e.cash ? money(e.cash) : ""].filter(Boolean).join(" + ") || "—" }))), "Bookings you add show up here."));
-    out.push(block("Other costs", "", costs.map(e => el("div", { class: "row" }, el("div", { class: "row-main" }, el("b", { text: e.title })), el("div", { class: "row-num", text: money(e.amount) }), removeBtn(e))), "Add food, transport, tours and anything else paid in cash."));
   } else {
     const packs = of("pack"), done = packs.filter(e => e.done).length;
     out.push(block("Packing list", packs.length ? done + " of " + packs.length + " packed" : "", packs.map(e => el("label", { class: "row" + (e.done ? " is-done" : "") },
