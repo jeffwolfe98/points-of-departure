@@ -293,6 +293,13 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .bal { background: var(--bg); border: 1px solid transparent; border-radius: 10px; padding: 8px 10px; width: 130px; text-align: right; font: 700 16px/1.2 var(--font-display); }
 .bal:focus { border-color: var(--forest); outline: none; }
 #wallet .listhead { padding: 0; }
+.segtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--card); border-radius: 14px; padding: 4px; margin-bottom: 14px; }
+.segtabs button { border: 0; background: none; border-radius: 11px; padding: 10px; font: 700 12px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.segtabs button[aria-pressed="true"] { background: var(--forest); color: var(--on-forest); }
+.hero .chip { color: var(--on-forest); border-color: rgba(255, 255, 255, .4); margin-top: 10px; }
+.hero .chip[aria-pressed="true"] { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
+.hero .chip:disabled { opacity: .6; }
+.tile input { width: 100%; min-width: 0; font: 500 26px/1.1 var(--font-display); border: 0; border-bottom: 1px solid var(--line); background: none; padding: 2px 0; margin: 2px 0; color: var(--ink); }
 .party-add { display: flex; gap: 8px; margin-top: 10px; }
 .party-add input { flex: 1 1 auto; min-width: 0; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: #fff; padding: 0 10px; font: inherit; }
 .edit-row { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 4px; }
@@ -392,7 +399,7 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
       </svg>
       <div><h1>Points of Departure</h1><p>Go when it's best</p></div>
     </div>
-    <nav class="nav" aria-label="Sections"><button type="button" data-view="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg><span>Dashboard</span></button><button type="button" data-view="wish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.2-7-11a7 7 0 0 1 14 0c0 5.800-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Wishlist</span></button><button type="button" data-view="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M15.500 14.500h2"/></svg><span>Wallet</span></button><button type="button" data-view="past"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3.200 3 14.800 0 18c-3-3.200-3-14.800 0-18z"/></svg><span>Been</span></button><button type="button" data-view="review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l2.500-7.500h11l2.500 7.500"/><path d="M4 13v5a1.500 1.500 0 0 0 1.500 1.500h13a1.500 1.500 0 0 0 1.500-1.500v-5h-5a3 3 0 0 1-6 0z"/></svg><span>Review</span><i class="badge" hidden></i></button></nav>
+    <nav class="nav" aria-label="Sections"><button type="button" data-view="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg><span>Dashboard</span></button><button type="button" data-view="wish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.2-7-11a7 7 0 0 1 14 0c0 5.800-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Wishlist</span></button><button type="button" data-view="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M15.500 14.500h2"/></svg><span>Wallet</span></button><button type="button" data-view="past"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3.200 3 14.800 0 18c-3-3.200-3-14.800 0-18z"/></svg><span>Trips</span></button><button type="button" data-view="review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l2.500-7.500h11l2.500 7.500"/><path d="M4 13v5a1.500 1.500 0 0 0 1.500 1.500h13a1.500 1.500 0 0 0 1.500-1.500v-5h-5a3 3 0 0 1-6 0z"/></svg><span>Review</span><i class="badge" hidden></i></button></nav>
     <div class="side-foot">
       <span class="label">Season strip</span>
       <div class="legend">
@@ -453,6 +460,10 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
     </section>
 
     <section class="view" id="view-past" hidden>
+      <div class="segtabs" id="trips-seg" role="group" aria-label="Which trips"><button type="button" data-seg="up">Upcoming</button><button type="button" data-seg="past">Past</button></div>
+      <div id="trips-up"></div>
+      <div id="trips-past" hidden>
+      <div id="trips-log"></div>
       <div class="pagehead"><h2>Where we've been</h2><p id="past-sub"></p></div>
       <div class="beenmap"><div class="counts" id="past-counts"></div><canvas id="past-map" aria-hidden="true"></canvas></div>
       <section class="addbar" aria-labelledby="past-title">
@@ -466,6 +477,7 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
         </form>
         <div class="status" id="past-status" role="status"></div>
       </section>
+      </div>
     </section>
     <section class="view" id="view-wallet" hidden>
       <section class="addbar" id="wallet" aria-labelledby="wallet-title">
@@ -488,7 +500,7 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
    </div>
    <div class="main" id="trip" hidden></div>
   </main>
-  <nav class="tabbar" aria-label="Sections"><button type="button" data-view="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg><span>Dashboard</span></button><button type="button" data-view="wish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.2-7-11a7 7 0 0 1 14 0c0 5.800-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Wishlist</span></button><button type="button" data-view="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M15.500 14.500h2"/></svg><span>Wallet</span></button><button type="button" data-view="past"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3.200 3 14.800 0 18c-3-3.200-3-14.800 0-18z"/></svg><span>Been</span></button><button type="button" data-view="review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l2.500-7.500h11l2.500 7.500"/><path d="M4 13v5a1.500 1.500 0 0 0 1.500 1.500h13a1.500 1.500 0 0 0 1.500-1.500v-5h-5a3 3 0 0 1-6 0z"/></svg><span>Review</span><i class="badge" hidden></i></button></nav>
+  <nav class="tabbar" aria-label="Sections"><button type="button" data-view="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg><span>Dashboard</span></button><button type="button" data-view="wish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.2-7-11a7 7 0 0 1 14 0c0 5.800-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Wishlist</span></button><button type="button" data-view="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M15.500 14.500h2"/></svg><span>Wallet</span></button><button type="button" data-view="past"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3.200 3 14.800 0 18c-3-3.200-3-14.800 0-18z"/></svg><span>Trips</span></button><button type="button" data-view="review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l2.500-7.500h11l2.500 7.500"/><path d="M4 13v5a1.500 1.500 0 0 0 1.500 1.500h13a1.500 1.500 0 0 0 1.500-1.500v-5h-5a3 3 0 0 1-6 0z"/></svg><span>Review</span><i class="badge" hidden></i></button></nav>
 </div>
 <div class="toast" id="toast" hidden><span id="toast-text"></span><button type="button" id="toast-undo">Undo</button></div>
 
@@ -1153,14 +1165,15 @@ function setView(v) {
 function render() {
   renderMonths();
   const source = currentSource();
-  let rows = source.map(item => ({ item, a: assess(item) })).sort((x, y) => y.a.score - x.a.score || x.item.name.localeCompare(y.item.name));
+  const metas = state.tripMeta || {};
+  let rows = source.filter(item => !(metas[item.id] && metas[item.id].booked)).map(item => ({ item, a: assess(item) })).sort((x, y) => y.a.score - x.a.score || x.item.name.localeCompare(y.item.name));
   const total = rows.length;
   if (state.hideOff && state.months.length) rows = rows.filter(r => r.a.kind === "unknown" || r.a.level > 0 || r.a.shift);
   ["dash", "wish", "wallet", "past", "review"].forEach(v => { $("view-" + v).hidden = state.view !== v; });
   $("add-form").hidden = ["wallet", "past", "review"].includes(state.view);
   document.querySelectorAll("[data-view]").forEach(b => { if (b.dataset.view === state.view && !trip.id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   $("example-banner").hidden = !state.usingExamples || ["wallet", "past", "review"].includes(state.view);
-  if (state.view === "past") renderPast();
+  if (state.view === "past") { renderTrips(); renderPast(); }
   renderReview();
   renderHero(rows); renderTiles();
   const inSeason = rows.filter(r => r.a.kind === "window" && r.a.level >= 2).length;
@@ -1271,7 +1284,7 @@ function subscribeStore() {
   }, () => {});
   db.collection("trips").onSnapshot(snap => {                    // when each trip can happen, shown on its wishlist card
     state.tripMeta = {}; snap.docs.forEach(d => { state.tripMeta[d.id] = validMeta(d.data()); });
-    if (state.view === "wish" && !trip.id) render();
+    if (state.ready && !trip.id) render();
   }, () => {});
   db.collection("inbox").onSnapshot(snap => {                    // bookings found in email, waiting for a yes or no
     state.inbox = snap.docs.map(d => validSuggestion(d.data(), d.id)).filter(Boolean);
@@ -1476,7 +1489,7 @@ function renderPast() {
     el("div", { class: "row-num" }, el("small", { text: t.when || "Date not saved" })),
     el("button", { class: "remove", type: "button", "aria-label": "Remove " + t.name, title: "Remove", text: "×", onclick: () => deletePast(t) }))));
   if (!rows.length) list.append(el("p", { class: "fine", text: "Nothing here yet. Add the places you've already been." }));
-  if (state.view === "past" && !trip.id) drawMap($("past-map"), null, null, rows.filter(t => t.lat != null).map(t => [t.lat, t.lon]));
+  if (state.view === "past" && state.tripsTab === "past" && !trip.id) drawMap($("past-map"), null, null, rows.filter(t => t.lat != null).map(t => [t.lat, t.lon]));
 }
 function bootPast() {
   $("past-form").addEventListener("submit", async e => {
@@ -1576,7 +1589,9 @@ function validMeta(d) {
   const mo = v => { const n = parseInt(v); return n >= 0 && n <= 11 ? n : null; };
   return { start, days, daysMax: Math.max(days, Math.min(30, parseInt(d.daysMax) || days)),
     mode: MODES.some(m => m[0] === d.mode) ? d.mode : (start ? "dates" : "peak"), m1: mo(d.m1), m2: mo(d.m2), alert: !!d.alert, est: /^[1-3]{5}$/.test(d.est || "") ? d.est : "22222",
-    party: (Array.isArray(d.party) ? d.party : []).map(x => String(x).trim().slice(0, 24)).filter((x, i, a) => x && x.toLowerCase() !== "us" && a.indexOf(x) === i).slice(0, 5) };
+    party: (Array.isArray(d.party) ? d.party : []).map(x => String(x).trim().slice(0, 24)).filter((x, i, a) => x && x.toLowerCase() !== "us" && a.indexOf(x) === i).slice(0, 5),
+    booked: !!d.booked, budget: Math.max(0, Math.round(+d.budget || 0)),
+    sum: d.sum && typeof d.sum === "object" ? { ours: +d.sum.ours || 0, paid: +d.sum.paid || 0, later: +d.sum.later || 0, plans: +d.sum.plans || 0, books: +d.sum.books || 0, est: +d.sum.est || 0 } : null };
 }
 /* Which months a trip can happen in, from how the couple said they can travel. */
 function peakMonths(item) {
@@ -1696,7 +1711,7 @@ function closeTripSubs() { trip.unsub.forEach(u => { try { u(); } catch (e) {} }
 function openTrip(id) {
   if (!state.items.some(i => i.id === id)) return;
   closeTripSubs();
-  Object.assign(trip, { id, meta: validMeta({}), entries: [], loaded: false, costOpen: false, costIdeas: null, costTier: 0, costDesc: false });
+  Object.assign(trip, { id, meta: validMeta({}), entries: [], loaded: false, costOpen: false, costIdeas: null, costTier: 0, costDesc: false, metaLoaded: false, editId: null });
   $("home").hidden = true; $("trip").hidden = false;
   document.querySelector(".app").classList.add("in-trip");
   try { if (location.hash !== "#trip-" + id) location.hash = "trip-" + id; } catch (e) {}
@@ -1705,7 +1720,7 @@ function openTrip(id) {
     const ref = db.doc("trips/" + id);
     const slow = setTimeout(() => { if (!trip.loaded) tripSay("Still reaching your saved trip…"); }, 10000);
     trip.unsub.push(() => clearTimeout(slow));
-    trip.unsub.push(ref.onSnapshot(snap => { if (snap.exists) { trip.meta = validMeta(snap.data()); buildForm(); refreshTripHead(); refreshTripBody(); } }, () => {}));
+    trip.unsub.push(ref.onSnapshot(snap => { trip.metaLoaded = true; if (snap.exists) { trip.meta = validMeta(snap.data()); buildForm(); refreshTripHead(); refreshTripBody(); } }, () => {}));
     trip.unsub.push(ref.collection("entries").onSnapshot(snap => {
       if (snap.metadata.fromCache && snap.empty && !trip.loaded) return;
       if (!snap.metadata.fromCache) clearTimeout(slow);
@@ -1717,7 +1732,7 @@ function openTrip(id) {
     const saved = lsGet(lsTripKey(id), {});
     trip.meta = validMeta(saved.meta);
     trip.entries = (Array.isArray(saved.entries) ? saved.entries : []).map(d => validEntry(d, d && d.id)).filter(Boolean);
-    trip.loaded = true;
+    trip.loaded = true; trip.metaLoaded = true;
     buildForm(); refreshTripHead(); refreshTripBody();
   }
   window.scrollTo(0, 0);
@@ -1745,7 +1760,7 @@ function daySelect(id, value, onchange) {
 }
 function buildTrip() {
   $("trip").replaceChildren(
-    el("button", { class: "back", type: "button", text: "← Back to wishlist", onclick: closeTrip }),
+    el("button", { class: "back", type: "button", text: "← Back", onclick: closeTrip }),
     el("section", { class: "hero" },
       el("span", { class: "label", text: "Trip plan" }),
       el("h2", { class: "trip-name", id: "trip-name" }),
@@ -1754,6 +1769,7 @@ function buildTrip() {
         MODES.map(([k, label]) => el("button", { type: "button", "data-mode": k, text: label, onclick: () => setMode(k) }))),
       el("div", { class: "trip-meta", id: "trip-when" }),
       el("label", { class: "toggle", for: "trip-alert" }, el("input", { type: "checkbox", id: "trip-alert", onchange: onMeta }), "Alert us to good deals"),
+      el("button", { class: "chip", type: "button", id: "trip-booked", onclick: toggleBooked }),
       el("p", { id: "trip-season" })),
     el("div", { class: "tabs", role: "tablist", "aria-label": "Trip sections" }, TABS.map(([k, label]) => el("button", { type: "button", role: "tab", id: "tab-" + k, text: label, onclick: () => setTab(k) }))),
     el("form", { class: "addbar", id: "trip-form", onsubmit: onTripSubmit }),
@@ -1784,11 +1800,31 @@ function buildWhen(force) {              // the fields under "When can you go?",
 async function onMeta() {
   const cur = trip.meta, v = (id, fallback) => $(id) ? $(id).value : fallback;
   trip.meta = validMeta({ mode: cur.mode, start: v("trip-start", cur.start), days: v("trip-days", cur.days), daysMax: v("trip-days-max", cur.daysMax),
-    m1: v("trip-m1", cur.m1), m2: v("trip-m2", cur.m2), alert: $("trip-alert") ? $("trip-alert").checked : cur.alert, est: cur.est, party: cur.party });
+    m1: v("trip-m1", cur.m1), m2: v("trip-m2", cur.m2), alert: $("trip-alert") ? $("trip-alert").checked : cur.alert, est: cur.est, party: cur.party, booked: cur.booked, budget: cur.budget, sum: cur.sum });
   buildForm(); refreshTripHead(); refreshTripBody();
-  const m = trip.meta;
-  try { if (db) await db.doc("trips/" + trip.id).set({ start: m.start, days: m.days, daysMax: m.daysMax, mode: m.mode, m1: m.m1, m2: m.m2, alert: m.alert, est: m.est, party: m.party }); else persistLocalTrip(); }
+  try { await saveMeta(); }
   catch (e) { tripSay("Couldn't save that. Try again.", true); }
+}
+async function saveMeta() {
+  const m = trip.meta;
+  if (db) await db.doc("trips/" + trip.id).set({ start: m.start, days: m.days, daysMax: m.daysMax, mode: m.mode, m1: m.m1, m2: m.m2, alert: m.alert, est: m.est, party: m.party, booked: m.booked, budget: m.budget, sum: m.sum });
+  else persistLocalTrip();
+}
+function syncSum() {                    // booked trips keep their totals on the trip itself, so the Trips tab can show them without opening each one
+  if (!trip.id || !trip.loaded || !trip.metaLoaded || !trip.meta.booked) return;
+  const item = tripItem(); if (!item) return;
+  const all = trip.entries.filter(e => e.kind === "cost" || (e.kind === "book" && e.cash)), sum = (l, f) => Math.round(l.reduce((t, e) => t + f(e), 0));
+  const mine = all.filter(e => payerOf(e) === "us");
+  const next = { ours: sum(all, e => shareOf(e, "us")), paid: sum(mine.filter(e => e.pay === "paid"), amtOf), later: sum(mine.filter(e => e.pay !== "paid"), amtOf),
+    plans: trip.entries.filter(e => e.kind === "plan" && e.day).length, books: trip.entries.filter(e => e.kind === "book").length, est: estTotal(item) };
+  if (JSON.stringify(next) === JSON.stringify(trip.meta.sum)) return;
+  trip.meta.sum = next; saveMeta().catch(() => {});
+}
+const estTotal = item => Math.round(tripEstimate(item, trip.meta).reduce((t, p) => t + p.amount, 0));
+function toggleBooked() {
+  const m = trip.meta;
+  if (!m.booked && !(m.mode === "dates" && parseDay(m.start))) return;
+  m.booked = !m.booked; onMeta();
 }
 function refreshTripHead() {
   if (!$("trip-name")) return;
@@ -1800,6 +1836,9 @@ function refreshTripHead() {
   const [d1, d2] = monthDefaults(item, m);
   put("trip-start", m.start); put("trip-days", m.days); put("trip-days-max", m.daysMax); put("trip-m1", String(d1)); put("trip-m2", String(d2));
   $("trip-alert").checked = m.alert;
+  const canBook = m.mode === "dates" && parseDay(m.start), bb = $("trip-booked");
+  bb.textContent = m.booked ? "Booked ✓ (tap to undo)" : canBook ? "Mark this trip as booked" : "Set exact dates to mark it booked";
+  bb.setAttribute("aria-pressed", String(m.booked)); bb.disabled = !m.booked && !canBook;
   const seats = (start, what) => {
     const open = new Date(start.getFullYear(), start.getMonth(), start.getDate() - 330);
     return start < now ? "" : open <= now ? "Award seats for " + what + " are already on sale. "
@@ -1998,6 +2037,42 @@ function partyBlock() {
       p.map(n => el("button", { class: "chip", type: "button", "aria-label": "Remove " + n, title: "Remove " + n, text: n + " ×", onclick: () => { trip.meta.party = p.filter(x => x !== n); onMeta(); } }))),
     p.length >= 5 ? null : el("div", { class: "party-add" }, input, el("button", { class: "chip", type: "button", text: "Add a couple", onclick: add })));
 }
+function budgetTile(ours) {
+  const item = tripItem(), est = item ? estTotal(item) : 0, budget = trip.meta.budget || est, left = budget - Math.round(ours);
+  const input = el("input", { type: "text", inputmode: "decimal", value: trip.meta.budget ? String(trip.meta.budget) : "", placeholder: money(est), "aria-label": "Trip budget in dollars",
+    onchange: ev => { trip.meta.budget = Math.max(0, Math.round(num(ev.target.value))); onMeta(); } });
+  return el("div", { class: "tile" }, el("span", { text: trip.meta.budget ? "Budget" : "Budget (using the estimate)" }), input,
+    el("span", { text: !budget ? "Type a budget to compare" : left >= 0 ? money(left) + " under" : money(-left) + " over" }));
+}
+function tripDates(m) { const st = parseDay(m.start); return st ? [st, new Date(st.getFullYear(), st.getMonth(), st.getDate() + m.days - 1)] : null; }
+function bookedTrips() {
+  const metas = state.tripMeta || {}, today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return state.items.map(item => ({ item, m: metas[item.id] })).filter(t => t.m && t.m.booked && tripDates(t.m)).map(t => {
+    const [st, en] = tripDates(t.m); return { ...t, st, en, done: en < today, inDays: Math.round((st - today) / 864e5) }; });
+}
+function renderTrips() {
+  const box = $("trips-up"); if (!box) return;
+  const all = bookedTrips(), up = all.filter(t => !t.done).sort((a, b) => a.st - b.st), log = all.filter(t => t.done).sort((a, b) => b.st - a.st);
+  const tab = state.tripsTab === "past" ? "past" : "up";
+  document.querySelectorAll("#trips-seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.seg === tab)));
+  box.hidden = tab !== "up"; $("trips-past").hidden = tab !== "past";
+  const span = t => fmtDate(t.st, { month: "short", day: "numeric" }) + " to " + fullDay(t.en) + " · " + t.m.days + (t.m.days === 1 ? " day" : " days");
+  const open = t => el("button", { class: "btn-gold small", type: "button", text: "Open", onclick: () => { trip.tab = "plan"; openTrip(t.item.id); } });
+  box.replaceChildren(...(up.length ? up.map(t => el("div", { class: "rv" },
+    el("div", { class: "rv-top" }, el("div", {}, el("b", { text: t.item.name }), el("small", { text: span(t) }),
+      t.m.party.length ? el("small", { text: "With " + t.m.party.join(", ") }) : null,
+      el("small", { text: t.m.sum ? money(t.m.sum.paid) + " paid · " + money(t.m.sum.later) + " still to come" : "Open it once to total the costs" }))),
+    el("div", { class: "rv-act" }, el("span", { class: "pill p3", text: t.inDays > 1 ? "In " + t.inDays + " days" : t.inDays === 1 ? "Tomorrow" : "Happening now" }), open(t))))
+    : [el("div", { class: "empty", text: "No booked trips yet. Open a place on your wishlist, set exact dates, then tap “Mark this trip as booked”." })]));
+  $("trips-log").replaceChildren(...log.map(t => {
+    const sm = t.m.sum, budget = t.m.budget || (sm ? sm.est : 0), diff = sm ? budget - sm.ours : 0;
+    return el("div", { class: "rv" },
+      el("div", { class: "rv-top" }, el("div", {}, el("b", { text: t.item.name }), el("small", { text: span(t) }),
+        sm ? el("small", { text: sm.plans + (sm.plans === 1 ? " stop" : " stops") + " on the itinerary · " + sm.books + (sm.books === 1 ? " booking" : " bookings") }) : null,
+        el("small", { text: sm ? "Cost " + money(sm.ours) + (budget ? " against " + money(budget) + (t.m.budget ? " budget" : " estimate") : "") : "Open it once to total the costs" }))),
+      el("div", { class: "rv-act" }, sm && budget ? el("span", { class: "pill " + (diff >= 0 ? "p3" : "p1"), text: diff >= 0 ? money(diff) + " under" : money(-diff) + " over" }) : null, open(t)));
+  }));
+}
 function moneyBlocks(books, costs) {
   const all = [...books.filter(e => e.cash), ...costs], party = trip.meta.party, sum = (list, f) => list.reduce((t, e) => t + f(e), 0), out = [];
   const far = new Date(9999, 0, 1), byDue = (a, b) => (dueDay(a) || far) - (dueDay(b) || far) || a.added - b.added;
@@ -2007,7 +2082,8 @@ function moneyBlocks(books, costs) {
   out.push(el("div", { class: "tiles" },
     el("div", { class: "tile" }, el("span", { text: party.length ? "Our share" : "Trip cost" }), el("b", { text: money(ours) }), el("span", { text: party.length ? "Whole group " + money(total) : "Bookings plus other costs" })),
     el("div", { class: "tile" }, el("span", { text: "Paid so far" }), el("b", { text: money(paid) }), el("span", { text: party.length ? "Paid by us, for anyone" : "Already out of pocket" })),
-    el("div", { class: "tile" }, el("span", { text: "Still to come" }), el("b", { text: money(toCome) }), el("span", { text: next ? "Next: " + money(amtOf(next)) + (next.pay === "due" && nd ? " on " + fullDay(nd) : " during the trip") : "Nothing left to pay" }))));
+    el("div", { class: "tile" }, el("span", { text: "Still to come" }), el("b", { text: money(toCome) }), el("span", { text: next ? "Next: " + money(amtOf(next)) + (next.pay === "due" && nd ? " on " + fullDay(nd) : " during the trip") : "Nothing left to pay" })),
+    budgetTile(ours)));
   if (party.length) out.push(block("Settle up", "Once everything listed is paid", party.map(c => {
     const bal = Math.round(sum(all.filter(e => payerOf(e) === "us"), e => shareOf(e, c)) - sum(all.filter(e => payerOf(e) === c), e => shareOf(e, "us")));
     return el("div", { class: "row" }, el("div", { class: "row-main" }, el("b", { text: c })),
@@ -2087,6 +2163,7 @@ function refreshTripBody() {
       el("div", { class: "row-main" }, el("b", { text: e.title })), removeBtn(e))), "Add what you need to bring, then tick things off as you pack."));
   }
   body.replaceChildren(...out);
+  syncSum();
 }
 /* ---------- built-in suggestions ----------
    Written for the places on the family wishlist, so the suggestion buttons work on the website where Claude is not connected.
@@ -2313,6 +2390,7 @@ function start(saved) {
   const VIEWS = ["dash", "wish", "wallet", "past", "review"];
   state.view = VIEWS.includes(saved && saved.view) ? saved.view : VIEWS.includes(set.view) ? set.view : "dash";
   document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+  document.querySelectorAll("#trips-seg button").forEach(b => b.addEventListener("click", () => { state.tripsTab = b.dataset.seg; renderTrips(); renderPast(); }));
   $("see-all").addEventListener("click", () => setView("wish"));
   $("home-code").addEventListener("change", e => {
     const code = e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3);
