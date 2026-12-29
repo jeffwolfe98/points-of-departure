@@ -101,6 +101,10 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .months button[aria-pressed="true"] small { color: var(--on-forest-muted); }
 .months button.is-flex { border: 1px dashed var(--forest); }
 .months button.is-now b::after { content: " •"; color: var(--gold); }
+.filters { display: flex; flex-direction: column; gap: 10px; }
+.filters[hidden], #chips { display: none; }
+.filters .pillfield { flex: none; height: 46px; }
+.status:empty { display: none; }
 .opts { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; }
 .toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; background: var(--bg); border-radius: 999px; padding: 6px 12px 6px 8px; cursor: pointer; }
 .toggle input { width: 16px; height: 16px; accent-color: var(--forest); margin: 0; }
@@ -324,7 +328,10 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   .months { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .dest { grid-template-columns: minmax(0, 1fr); }
   .pillfield, .sugwrap { flex: 1 1 100%; }
-  .search .btn-gold { flex: 1 1 100%; }
+  .search { flex-wrap: nowrap; }
+  .search .sugwrap { flex: 1 1 auto; }
+  .search .btn-gold { flex: none; padding: 0 18px; }
+  .search .sug { right: -90px; }
   .m-go { text-align: left; flex: 1 1 60px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -387,21 +394,27 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
    <div class="main" id="home">
     <form class="topbar" id="add-form">
       <div class="search">
-        <label class="pillfield" for="home-code"><span>From</span><input id="home-code" type="text" maxlength="3" autocomplete="off" placeholder="Home airport"></label>
         <div class="sugwrap">
           <label class="pillfield" for="dest-input"><span>To</span><input id="dest-input" type="text" autocomplete="off" autocapitalize="words" maxlength="60" placeholder="Add a place, e.g. Kyoto, Swiss Alps, Patagonia" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="dest-sug"></label>
           <div class="sug" id="dest-sug" role="listbox" aria-label="Places that match" hidden></div>
         </div>
         <button class="btn-gold" id="add-btn" type="submit">Add</button>
       </div>
-      <div class="months" id="months" role="group" aria-label="Months you can travel"></div>
       <div class="opts">
-        <label class="toggle" for="flexible"><input type="checkbox" id="flexible">Flexible by a month</label>
-        <label class="toggle" for="hide-off"><input type="checkbox" id="hide-off">Hide off season</label>
+        <button class="chip" id="filter-toggle" type="button" aria-expanded="false" aria-controls="filters">Filter by month</button>
+        <button class="linkish" id="home-toggle" type="button"></button>
         <button class="linkish" id="clear-months" type="button" hidden>Clear months</button>
-        <span class="fine" id="months-note"></span>
       </div>
-      <div class="chips" id="chips"></div>
+      <div class="filters" id="filters" hidden>
+        <div class="months" id="months" role="group" aria-label="Months you can travel"></div>
+        <div class="opts">
+          <label class="toggle" for="flexible"><input type="checkbox" id="flexible">Flexible by a month</label>
+          <label class="toggle" for="hide-off"><input type="checkbox" id="hide-off">Hide off season</label>
+        </div>
+        <span class="fine" id="months-note"></span>
+        <label class="pillfield" for="home-code"><span>From</span><input id="home-code" type="text" maxlength="3" autocomplete="off" placeholder="Home airport"></label>
+      </div>
+      <div class="chips" id="chips" hidden></div>
       <div class="status" id="status" role="status"></div>
     </form>
     <div class="banner" id="example-banner" hidden>
@@ -953,6 +966,9 @@ function renderMonths() {
   $("flexible").checked = state.flexible;
   $("hide-off").checked = state.hideOff;
   if (document.activeElement !== $("home-code")) $("home-code").value = state.home;
+  $("home-toggle").textContent = state.home ? "From " + state.home : "Set home airport";
+  $("filter-toggle").textContent = state.months.length ? "Months: " + [...state.months].sort((x, y) => x - y).map(m => MON[m]).join(", ") : "Filter by month";
+  $("filter-toggle").setAttribute("aria-pressed", String(state.months.length > 0));
 }
 function strip(months, flex) {
   const labels = { 3: [], 2: [], 1: [] };
@@ -2163,6 +2179,9 @@ function start(saved) {
     if (id && id !== trip.id) { if (state.ready) openTrip(id); else pendingTrip = id; }
     else if (!id && trip.id) closeTrip();
   });
+  const openFilters = (show, focusHome) => { $("filters").hidden = !show; $("filter-toggle").setAttribute("aria-expanded", String(show)); if (show && focusHome) $("home-code").focus(); };
+  $("filter-toggle").addEventListener("click", () => openFilters($("filters").hidden));
+  $("home-toggle").addEventListener("click", () => openFilters(true, true));
   $("add-form").addEventListener("submit", e => { e.preventDefault(); const s = sug.list[sug.at]; hideSug(); if (s) pickSug(s); else addDestination($("dest-input").value); });
   bootSug();
   $("wallet-form").addEventListener("submit", e => { e.preventDefault(); addProgram($("wallet-name").value); });
