@@ -1101,6 +1101,27 @@ let lastRows = [];
 function renderHero(rows) {
   lastRows = rows;
   const hero = $("hero"); hero.replaceChildren(); lastMap = null;
+  const going = state.months.length ? null : bookedTrips().filter(t => !t.done).sort((x, y) => x.st - y.st)[0];
+  if (going) {                             // a booked trip comes first: the one under way, else the next one
+    const { item, m, st, en, inDays } = going, geo = geoOf(item), home = AIRPORTS[state.home] || null, live = inDays <= 0;
+    const canvas = el("canvas", { "aria-hidden": "true" }), marks = mapMarks(state.items);
+    const fact = (label, value) => el("div", null, el("span", { text: label }), el("b", { text: value }));
+    hero.append(
+      el("div", { class: "hero-top" }, el("span", { class: "label", text: live ? "Happening now" : "Next trip" }),
+        el("b", { text: item.name + (m.party.length ? " · with " + m.party.join(", ") : "") })),
+      el("div", { class: "hero-map" }, canvas,
+        el("div", { class: "map-key" }, el("span", null, el("i", { class: "k-been" }), marks.been.length + " been"), el("span", null, el("i", { class: "k-wish" }), marks.wish.length + " on the wishlist")),
+        el("div", { class: "route" },
+          el("div", { class: "end" }, el("span", { class: "small", text: "From" }), el("span", { class: "big", text: state.home || "Home" })),
+          el("div", { class: "mid" }, el("b", { text: String(live ? 1 - inDays : inDays) }), live ? "day " + (1 - inDays) + " of " + m.days : inDays === 1 ? "day to go" : "days to go"),
+          el("div", { class: "end" }, el("span", { class: "small", text: "To" }), el("span", { class: "big", text: (geo && geo[0]) || item.name.slice(0, 3) })))),
+      el("div", { class: "facts" }, fact("Leaves", fmtDate(st, { month: "short", day: "numeric" })), fact("Home", fullDay(en)),
+        fact("Paid so far", m.sum ? money(m.sum.paid) : "Open to total"), fact("Still to come", m.sum ? money(m.sum.later) : "Open to total")),
+      el("div", { class: "hero-foot" }, el("button", { class: "btn-gold small", type: "button", text: "Open trip", onclick: () => { trip.tab = "plan"; openTrip(item.id); } })));
+    const to = geo ? [geo[1], geo[2]] : null;
+    requestAnimationFrame(() => drawMap(canvas, home, to, null, marks));
+    return;
+  }
   const top = rows.find(r => r.a.kind !== "unknown" && (r.a.kind === "open" || r.a.level > 0 || r.a.shift));
   if (!top) {
     hero.append(el("span", { class: "label", text: "Next trip" }),
