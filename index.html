@@ -208,6 +208,9 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .empty { background: var(--card); border-radius: 22px; padding: 22px; color: var(--muted); }
 .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--on-forest); border-radius: 12px; padding: 10px 14px; display: flex; gap: 14px; align-items: center; font-size: 14px; max-width: calc(100% - 32px); z-index: 5; }
 .toast button { background: none; border: 0; color: var(--gold); font-weight: 700; text-decoration: underline; }
+.detail { background: var(--card); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.detail .award { border-top: 0; margin-top: 0; padding-top: 0; }
+.dest-cal .btn-plan { margin-top: 4px; }
 .btn-plan { align-self: flex-start; background: none; border: 2px solid var(--gold); border-radius: 10px; padding: 8px 12px; font: 700 11px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; }
 .btn-plan:hover { background: var(--gold); color: var(--gold-ink); }
 
@@ -933,55 +936,71 @@ function strip(months, flex) {
   row.setAttribute("aria-label", ["Peak: " + (labels[3].join(", ") || "none"), "Good: " + (labels[2].join(", ") || "none"), "Shoulder: " + (labels[1].join(", ") || "none")].join(". "));
   return row;
 }
+function tripMetaOf(item) {
+  return db ? (state.tripMeta || {})[item.id] : (lsGet(lsTripKey(item.id), null) || {}).meta && validMeta(lsGet(lsTripKey(item.id), {}).meta);
+}
+function dealLine(d) {
+  return el("p", { class: d.kind === "deal" ? "deal" : "when-line" }, el("strong", { text: d.kind === "deal" ? "Good deal: " : "Latest price check: " }),
+    d.text + (d.found ? " (" + (d.kind === "deal" ? "found " : "checked ") + fmtDate(parseDay(d.found), { month: "short", day: "numeric" }) + ")" : ""));
+}
+/* Wishlist card: the short version. Everything else lives in the trip's Details tab. */
 function card(item, a) {
   const flex = flexMonths();
+  const open = () => { trip.tab = "guide"; openTrip(item.id); };
   const info = el("div", { class: "dest-info" });
   info.append(el("div", { class: "dest-title" },
     el("h3", { text: item.name }, el("small", { text: item.country || "" })),
     !item.example && el("button", { class: "remove", type: "button", "aria-label": "Remove " + item.name, title: "Remove", text: "×", onclick: () => removeItem(item) })));
   const pills = el("div", { class: "pills" });
-  if (a.kind === "unknown") {
-    pills.append(el("span", { class: "pill p0", text: "No season guide yet" }));
-    info.append(pills, el("p", { class: "fine", text: window.claude ? "Season lookup needs Claude and did not work this time." : "This place is not in the built-in season guide yet. Automatic lookups are not set up on the website." }),
-      el("button", { class: "chip", type: "button", text: "Try lookup again", onclick: () => lookupAgain(item) }));
-  } else if (a.kind === "open") {
+  let why = null;
+  if (a.kind === "unknown") pills.append(el("span", { class: "pill p0", text: "No season guide yet" }));
+  else if (a.kind === "open") {
     pills.append(el("span", { class: "pill p" + a.level, text: (a.level === 3 ? "Peak in " : "Best in ") + MON[a.target.m] }));
-    info.append(pills, el("p", { class: "why" }, el("strong", { text: a.target.e.name }), " · " + a.target.e.window),
-      el("p", { class: "fine", text: awardHint(a.target.m) }));
+    why = el("p", { class: "why", text: a.target.e.name + " · " + a.target.e.window });
   } else {
     pills.append(el("span", { class: "pill p" + a.level, text: LEVEL_WORD[a.level] }));
-    const why = el("p", { class: "why" });
-    if (a.level) why.append(el("strong", { text: a.inWin.e.name }), " in " + MON[a.inWin.m] + " · best " + a.inWin.e.window);
-    else why.append("Best time is ", el("strong", { text: a.overall.e.name }), ", " + a.overall.e.window + ".");
-    info.append(pills, why);
-    if (a.shift) info.append(el("p", { class: "why" }, "Shift to ", el("strong", { text: MON[a.shift.m] }), " for " + a.shift.e.name.toLowerCase() + (a.shift.s === 3 ? " at its peak." : ", a better season.")));
-    info.append(el("p", { class: "fine", text: awardHint(a.target.m) }));
+    if (a.shift) why = el("p", { class: "why" }, "Shift to ", el("strong", { text: MON[a.shift.m] }), " for " + a.shift.e.name.toLowerCase() + ".");
+    else if (a.level) why = el("p", { class: "why", text: a.inWin.e.name + " in " + MON[a.inWin.m] });
+    else why = el("p", { class: "why", text: "Best for " + a.overall.e.name.toLowerCase() + ", " + a.overall.e.window });
   }
   if (item.example) pills.append(el("span", { class: "pill pex", text: "Example" }));
-  if (!item.example) info.append(el("button", { class: "btn-plan", type: "button", text: "Plan this trip", onclick: () => openTrip(item.id) }));
-  if (item.source === "claude") info.append(el("p", { class: "fine", text: "Season guide written by Claude. Check dates before booking." }));
+  info.append(pills); if (why) info.append(why);
   if (!item.example) {
-    const tm = db ? (state.tripMeta || {})[item.id] : (lsGet(lsTripKey(item.id), null) || {}).meta && validMeta(lsGet(lsTripKey(item.id), {}).meta);
-    const when = tm ? whenText(item, tm) : "";
-    if (when) info.append(el("p", { class: "when-line", text: when + (tm.alert ? " · deal alerts on" : "") }));
-    for (const d of (state.deals || []).filter(x => x.trip === item.id).sort((a, b) => (a.kind === "deal" ? 0 : 1) - (b.kind === "deal" ? 0 : 1)))
-      info.append(el("p", { class: d.kind === "deal" ? "deal" : "when-line" }, el("strong", { text: d.kind === "deal" ? "Good deal: " : "Latest price check: " }),
-        d.text + (d.found ? " (" + (d.kind === "deal" ? "found " : "checked ") + fmtDate(parseDay(d.found), { month: "short", day: "numeric" }) + ")" : "")));
+    const tm = tripMetaOf(item);
+    if (tm && tm.alert) pills.append(el("span", { class: "pill pex", text: "Alerts on" }));
+    const deal = (state.deals || []).find(x => x.trip === item.id && x.kind === "deal");
+    if (deal) info.append(el("p", { class: "deal" }, el("strong", { text: "Good deal found. " }), "Open for details."));
   }
-  const award = awardBlock(item); if (award) info.append(award);
-
   const cal = el("div", { class: "dest-cal" + (state.months.length ? " has-sel" : "") });
   if (item.exp.length) {
-    cal.append(el("div", { class: "strip mletters", "aria-hidden": "true" }, [..."JFMAMJJASOND"].map((c, m) => el("span", { text: c, class: state.months.includes(m) ? "sel" : "" }))));
-    for (const e of item.exp) {
-      cal.append(el("div", { class: "exp" },
-        el("div", { class: "exp-head" }, el("b", { text: e.name }), el("span", { text: e.window })),
-        strip(e.months, flex),
-        e.note && el("p", { text: e.note })));
-    }
-    if (item.avoid) cal.append(el("p", { class: "fine" }, el("strong", { text: "Watch out: " }), item.avoid));
+    let best = ""; for (let m = 0; m < 12; m++) best += Math.max(...item.exp.map(e => +e.months[m] || 0));
+    cal.append(el("div", { class: "strip mletters", "aria-hidden": "true" }, [..."JFMAMJJASOND"].map((c, m) => el("span", { text: c, class: state.months.includes(m) ? "sel" : "" }))), strip(best, flex));
   }
+  if (!item.example) cal.append(el("button", { class: "btn-plan", type: "button", text: "Open", "aria-label": "Open " + item.name, onclick: open }));
   return el("article", { class: "dest" + (a.kind === "window" && a.level === 0 && !a.shift ? " is-off" : "") }, info, cal);
+}
+/* The full guide for one place, shown in the trip's Details tab. */
+function guideDetails(item) {
+  const out = [], flex = [];
+  const sect = (title, ...kids) => el("section", { class: "card detail" }, el("h4", { class: "label", text: title }), ...kids);
+  if (item.exp.length) {
+    const top = pick(item, [...Array(12).keys()]);
+    const kids = [el("div", { class: "strip mletters", "aria-hidden": "true" }, [..."JFMAMJJASOND"].map(c => el("span", { text: c })))];
+    for (const e of item.exp)
+      kids.push(el("div", { class: "exp" }, el("div", { class: "exp-head" }, el("b", { text: e.name }), el("span", { text: e.window })), strip(e.months, flex), e.note && el("p", { text: e.note })));
+    if (item.avoid) kids.push(el("p", { class: "fine" }, el("strong", { text: "Watch out: " }), item.avoid));
+    if (top && top.e) kids.push(el("p", { class: "fine", text: awardHint(top.m) }));
+    if (item.source === "claude") kids.push(el("p", { class: "fine", text: "Season guide written by Claude. Check dates before booking." }));
+    out.push(sect("When to go", ...kids));
+  } else {
+    out.push(sect("When to go", el("p", { class: "fine", text: window.claude ? "Season lookup needs Claude and did not work this time." : "This place is not in the built-in season guide yet. Automatic lookups are not set up on the website." }),
+      el("button", { class: "chip", type: "button", text: "Try lookup again", onclick: () => lookupAgain(item) })));
+  }
+  const deals = (state.deals || []).filter(x => x.trip === item.id).sort((a, b) => (a.kind === "deal" ? 0 : 1) - (b.kind === "deal" ? 0 : 1));
+  if (deals.length) out.push(sect("Award prices found", ...deals.map(dealLine)));
+  const award = awardBlock(item);
+  if (award) out.push(el("section", { class: "card detail" }, award));
+  return out;
 }
 function awardShort(m) {
   if (m === NOW_M && !LATE) return "Last-minute only";
@@ -1466,7 +1485,7 @@ function renderWallet() {
 }
 
 /* ---------- trip plans ---------- */
-const TABS = [["plan", "Itinerary"], ["book", "Bookings"], ["budget", "Budget"], ["pack", "Packing"]];
+const TABS = [["guide", "Details"], ["plan", "Itinerary"], ["book", "Bookings"], ["budget", "Budget"], ["pack", "Packing"]];
 const trip = { id: null, meta: { start: "", days: 7 }, entries: [], unsub: [], tab: "plan", loaded: false };
 let pendingTrip = null;
 const money = n => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n || 0);
@@ -1694,6 +1713,8 @@ function refreshTripHead() {
 }
 function buildForm() {
   const f = $("trip-form"); if (!f) return;
+  f.hidden = trip.tab === "guide";
+  if (trip.tab === "guide") return f.replaceChildren(el("div", { class: "status", id: "trip-status", role: "status" }));
   const inp = (id, ph, extra) => el("input", Object.assign({ id, type: "text", placeholder: ph, autocomplete: "off" }, extra || {}));
   const row = el("div", { class: "frow" }), extras = el("div", { class: "chips" });
   if (trip.tab === "plan") {
@@ -1742,6 +1763,7 @@ function block(title, sub, rows, emptyText) {
 }
 function refreshTripBody() {
   const body = $("trip-body"); if (!body || !trip.id) return;
+  if (trip.tab === "guide") { const it = tripItem(); return body.replaceChildren(...(it ? guideDetails(it) : [])); }
   if (!trip.loaded) return body.replaceChildren(el("div", { class: "empty", text: "Loading this trip…" }));
   const of = kind => trip.entries.filter(e => e.kind === kind).sort((a, b) => a.added - b.added);
   const item = tripItem(), out = [];
