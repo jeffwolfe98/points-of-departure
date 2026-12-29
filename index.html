@@ -510,14 +510,15 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
         <div class="status" id="wallet-status" role="status"></div>
       </section>
       <section class="addbar" aria-labelledby="fares-title">
-        <div class="listhead"><h2 id="fares-title">Companion fares</h2><span id="fares-total"></span></div>
+        <div class="listhead"><h2 id="fares-title">Companion fares and free nights</h2><span id="fares-total"></span></div>
         <div id="fares-list"></div>
         <form class="frow" id="fares-form">
-          <label class="fld wide"><span>Add a companion fare</span><input id="fare-name" type="text" maxlength="40" autocomplete="off" placeholder="e.g. Alaska personal card"></label>
-          <label class="fld"><span>Book by</span><input id="fare-exp" type="date"></label>
+          <label class="fld"><span>Type</span><select id="fare-kind"><option value="fare">Companion fare</option><option value="night">Free hotel night</option></select></label>
+          <label class="fld wide"><span>Name</span><input id="fare-name" type="text" maxlength="40" autocomplete="off" placeholder="e.g. Alaska personal card"></label>
+          <label class="fld"><span>Use by</span><input id="fare-exp" type="date"></label>
           <button class="btn-gold" type="submit">Add</button>
         </form>
-        <p class="fine">An Alaska companion fare covers a second paid economy ticket on an Alaska flight for about $122. It can't be combined with points or used on partner airlines.</p>
+        <p class="fine">An Alaska companion fare covers a second paid economy ticket on an Alaska flight for about $122. It can't be combined with points or used on partner airlines. A free hotel night certificate covers one night up to its points limit and must be stayed by its date.</p>
         <div class="status" id="fares-status" role="status"></div>
       </section>
     </section>
@@ -1699,31 +1700,31 @@ function validDeal(d, id) {
 const ALASKA_KEYS = ["hawaii", "mexico", "costarica", "california", "arizona", "utah", "yellowstone", "newyork", "newengland", "whistler"];
 function validFare(d, id) {
   if (!d || typeof d.name !== "string" || !d.name.trim()) return null;
-  return { id, name: d.name.trim().slice(0, 40), exp: parseDay(d.exp) ? d.exp : "", used: !!d.used, added: +d.added || 0 };
+  return { id, name: d.name.trim().slice(0, 40), kind: d.kind === "night" ? "night" : "fare", exp: parseDay(d.exp) ? d.exp : "", used: !!d.used, added: +d.added || 0 };
 }
 function faresSay(text, isError) { const x = $("fares-status"); x.textContent = text || ""; x.classList.toggle("is-error", !!isError); }
 function fareState(f) {
   const d = parseDay(f.exp), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), left = d ? Math.round((d - today) / 864e5) : null;
   return { d, left, open: !f.used && (left == null || left >= 0) };
 }
-function openFares() { return (state.fares || []).filter(f => fareState(f).open); }
+function openFares(all) { return (state.fares || []).filter(f => (all || f.kind === "fare") && fareState(f).open); }
 async function saveFare(f) { const { id, ...body } = f; await db.doc("fares/" + id).set(body); }
 function renderFares() {
   const list = $("fares-list"); if (!list) return;
-  if (!db) { list.replaceChildren(el("p", { class: "fine", text: "Sign in to the shared planner to track companion fares." })); $("fares-form").hidden = true; return; }
+  if (!db) { list.replaceChildren(el("p", { class: "fine", text: "Sign in to the shared planner to track companion fares and free nights." })); $("fares-form").hidden = true; return; }
   const rows = [...(state.fares || [])].sort((a, b) => a.used - b.used || (a.exp || "9").localeCompare(b.exp || "9"));
-  const n = openFares().length;
+  const n = openFares(true).length;
   $("fares-total").textContent = rows.length ? n + " available" : "";
   list.replaceChildren(...rows.map(f => {
     const st = fareState(f), gone = !f.used && st.left != null && st.left < 0;
-    const when = f.used ? "Used" : !st.d ? "No book-by date saved" : gone ? "Expired " + fullDay(st.d) : "Book by " + fullDay(st.d) + (st.left <= 60 ? " · " + st.left + (st.left === 1 ? " day left" : " days left") : "");
+    const when = f.used ? "Used" : !st.d ? "No use-by date saved" : gone ? "Expired " + fullDay(st.d) : (f.kind === "night" ? "Stay by " : "Book by ") + fullDay(st.d) + (st.left <= 60 ? " · " + st.left + (st.left === 1 ? " day left" : " days left") : "");
     return el("div", { class: "row" + (f.used || gone ? " is-paid" : "") },
-      el("div", { class: "row-main" }, el("b", { text: f.name }), el("small", { text: when })),
+      el("div", { class: "row-main" }, el("b", { text: f.name }), el("small", { text: (f.kind === "night" ? "Free night · " : "Companion fare · ") + when })),
       el("span", { class: "pill " + (f.used ? "p0" : gone ? "p1" : st.left != null && st.left <= 60 ? "p1" : "p3"), text: f.used ? "Used" : gone ? "Expired" : st.left != null && st.left <= 60 ? "Use soon" : "Available" }),
       el("button", { class: "chip", type: "button", text: f.used ? "Undo" : "Mark used", onclick: () => saveFare({ ...f, used: !f.used }).catch(() => faresSay("Couldn't save that. Try again.", true)) }),
       el("button", { class: "remove", type: "button", "aria-label": "Remove " + f.name, title: "Remove", text: "×", onclick: () => db.doc("fares/" + f.id).delete().catch(() => faresSay("Couldn't remove that. Try again.", true)) }));
   }));
-  if (!rows.length) list.append(el("p", { class: "fine", text: "No companion fares saved yet. Add one for each Alaska card." }));
+  if (!rows.length) list.append(el("p", { class: "fine", text: "Nothing saved yet. Add your Alaska companion fare or a hotel free night certificate." }));
 }
 function validSuggestion(d, id) {
   if (!d || typeof d.title !== "string" || !d.title.trim()) return null;
@@ -2543,7 +2544,7 @@ function start(saved) {
   $("fares-form").addEventListener("submit", async e => {
     e.preventDefault();
     const name = $("fare-name").value.trim(); if (!name || !db) return;
-    try { await saveFare({ id: newId(name), name, exp: $("fare-exp").value, used: false, added: Date.now() }); $("fares-form").reset(); faresSay("Added " + name + "."); }
+    try { await saveFare({ id: newId(name), name, kind: $("fare-kind").value, exp: $("fare-exp").value, used: false, added: Date.now() }); $("fares-form").reset(); faresSay("Added " + name + "."); }
     catch (err) { faresSay("Couldn't save that. Try again.", true); }
   });
   document.querySelectorAll("#trips-seg button").forEach(b => b.addEventListener("click", () => { state.tripsTab = b.dataset.seg; renderTrips(); renderPast(); }));
