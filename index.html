@@ -77,6 +77,15 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .pillfield span { font: 700 10px/1 var(--font-display); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); flex: none; }
 .pillfield input { border: 0; background: none; outline: none; min-width: 0; width: 100%; height: 100%; }
 #home-code { text-transform: uppercase; }
+.sugwrap { position: relative; flex: 1 1 240px; min-width: 0; display: flex; }
+.sugwrap .pillfield { flex: 1 1 auto; }
+.sug { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; background: var(--card); border: 1px solid var(--forest); border-radius: 14px; padding: 6px; box-shadow: 0 14px 30px rgba(29,44,37,.22); display: flex; flex-direction: column; gap: 2px; }
+.sug[hidden] { display: none; }
+.sug button { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; width: 100%; min-height: 44px; background: none; border: 0; border-radius: 10px; padding: 9px 10px; text-align: left; }
+.sug button b { font-weight: 700; }
+.sug button span { color: var(--muted); font-size: 13px; }
+.sug button.on, .sug button:hover { background: var(--bg); }
+.sug button[aria-disabled="true"] { opacity: .6; }
 .btn-gold { background: var(--gold); color: var(--gold-ink); border: 0; border-radius: 12px; padding: 0 24px; height: 46px; font: 700 12px/1 var(--font-display); letter-spacing: .12em; text-transform: uppercase; }
 .btn-gold.small { height: 36px; padding: 0 14px; font-size: 11px; }
 .btn-gold:disabled { opacity: .55; cursor: default; }
@@ -296,7 +305,7 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   .toast { bottom: 92px; }
   .months { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .dest { grid-template-columns: minmax(0, 1fr); }
-  .pillfield { flex: 1 1 100%; }
+  .pillfield, .sugwrap { flex: 1 1 100%; }
   .search .btn-gold { flex: 1 1 100%; }
   .m-go { text-align: left; flex: 1 1 60px; }
 }
@@ -361,7 +370,10 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
     <form class="topbar" id="add-form">
       <div class="search">
         <label class="pillfield" for="home-code"><span>From</span><input id="home-code" type="text" maxlength="3" autocomplete="off" placeholder="Home airport"></label>
-        <label class="pillfield grow" for="dest-input"><span>To</span><input id="dest-input" type="text" autocomplete="off" maxlength="60" placeholder="Add a place, e.g. Kyoto, Swiss Alps, Patagonia"></label>
+        <div class="sugwrap">
+          <label class="pillfield" for="dest-input"><span>To</span><input id="dest-input" type="text" autocomplete="off" autocapitalize="words" maxlength="60" placeholder="Add a place, e.g. Kyoto, Swiss Alps, Patagonia" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="dest-sug"></label>
+          <div class="sug" id="dest-sug" role="listbox" aria-label="Places that match" hidden></div>
+        </div>
         <button class="btn-gold" id="add-btn" type="submit">Add</button>
       </div>
       <div class="months" id="months" role="group" aria-label="Months you can travel"></div>
@@ -576,6 +588,39 @@ const norm = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u03
 function fromGuide(g) {
   return { name: g.name, country: g.country, avoid: g.avoid, source: "guide", key: g.key,
     exp: g.exp.map(([name, months, window, note]) => ({ name, months, window, note })) };
+}
+/* extra city and region names that point at a built-in guide */
+const MORE = { japan:["sapporo","nagano","hakuba","mount fuji"], switzerland:["geneva","bern","grindelwald","jungfrau"], iceland:["blue lagoon","golden circle","akureyri"],
+  italy:["rome","venice","florence","amalfi coast","tuscany","milan","lake como","cinque terre","sicily","dolomites"], greece:["athens","santorini","mykonos","crete"],
+  bali:["ubud","indonesia"], thailand:["bangkok","phuket","chiang mai","koh samui"], newzealand:["queenstown","auckland","milford sound"],
+  patagonia:["torres del paine","argentina","chile"], tanzania:["serengeti","zanzibar","kilimanjaro","safari"], hawaii:["maui","kauai","oahu","honolulu","big island"],
+  france:["paris","provence","french riviera","bordeaux","normandy"], peru:["machu picchu","cusco"], norway:["tromso","lofoten","oslo","bergen","fjords"],
+  australia:["sydney","melbourne","great barrier reef"], southafrica:["cape town","kruger"], portugal:["lisbon","algarve","madeira","azores"],
+  frenchpolynesia:["bora bora","tahiti","moorea"], egypt:["cairo","luxor","pyramids"], canada:["banff","jasper","lake louise"],
+  spain:["barcelona","madrid","seville","mallorca"], costarica:["arenal"], morocco:["marrakech","sahara"], scotland:["edinburgh","highlands","st andrews","isle of skye"],
+  turkey:["istanbul","cappadocia"], alaska:["anchorage","denali","juneau"], germany:["munich","berlin","bavaria"] };
+for (const [k, list] of Object.entries(MORE)) {
+  const g = GUIDE.find(x => x.key === k);
+  if (g) for (const a of list) if (!g.aliases.some(x => norm(x) === norm(a)) && norm(g.name) !== norm(a)) g.aliases.push(a);
+}
+const titleCase = s => String(s).replace(/(^|[\s.])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+function suggestPlaces(text, max) {          // places the typing could mean, best match first
+  const q = norm(text);
+  if (!q) return [];
+  const out = [];
+  for (const g of GUIDE) {
+    let best = null;
+    for (const [label, isName] of [[g.name, true]].concat(g.aliases.map(a => [titleCase(a), false]))) {
+      const n = norm(label);
+      const rank = n === q ? 0 : n.startsWith(q) ? 1 : n.split(" ").some(w => w.startsWith(q)) ? 2 : q.length > 2 && n.includes(q) ? 3 : -1;
+      if (rank < 0) continue;
+      const score = rank * 2 + (isName ? 0 : 1);
+      if (!best || score < best.score) best = { score, label, isName };
+    }
+    if (best) out.push({ g, label: best.label, isName: best.isName, score: best.score });
+  }
+  out.sort((a, b) => a.score - b.score || a.label.localeCompare(b.label));
+  return out.slice(0, max || 6);
 }
 function findGuide(text) {
   const q = norm(text);
@@ -1723,6 +1768,54 @@ async function askClaude(place) {
     exp: v.experiences.slice(0, 4).map(e => ({ name: String(e && e.name || "").slice(0, 40), months: String(e && e.months || ""), window: String(e && e.window || "").slice(0, 40), note: String(e && e.note || "").slice(0, 240) })) }, null);
   return item && item.exp.length ? item : { error: true };
 }
+/* ---------- suggestions while typing a place ---------- */
+const sug = { list: [], at: -1 };
+function hideSug() {
+  sug.list = []; sug.at = -1;
+  const box = $("dest-sug"); box.hidden = true; box.replaceChildren();
+  $("dest-input").setAttribute("aria-expanded", "false"); $("dest-input").removeAttribute("aria-activedescendant");
+}
+function pickSug(s) {
+  hideSug();
+  if (state.items.some(i => i.key === s.g.key)) { $("dest-input").value = ""; return say(s.g.name + " is already on your wishlist."); }
+  $("dest-input").value = s.g.name;
+  addDestination(s.g.name);
+}
+function drawSug() {
+  const input = $("dest-input"), box = $("dest-sug");
+  const typed = input.value.trim();
+  sug.list = suggestPlaces(typed, 6);
+  if (sug.at >= sug.list.length) sug.at = -1;
+  if (!typed) return hideSug();
+  const rows = sug.list.map((s, i) => {
+    const have = state.items.some(it => it.key === s.g.key);
+    const sub = have ? "Already on your wishlist" : s.isName ? s.g.country : "in " + s.g.name;
+    return el("button", { type: "button", id: "sug-" + i, role: "option", class: i === sug.at ? "on" : "", "aria-selected": i === sug.at ? "true" : "false", "aria-disabled": have ? "true" : null,
+      onclick: () => pickSug(s) }, el("b", { text: s.label }), el("span", { text: sub }));
+  });
+  if (!sug.list.some(s => norm(s.label) === norm(typed)))
+    rows.push(el("button", { type: "button", role: "option", "aria-selected": "false", onclick: () => { hideSug(); addDestination(typed); } },
+      el("b", { text: "Add “" + typed + "”" }), el("span", { text: hasClaude() ? "look up its best season" : "as typed, without a season guide" })));
+  box.replaceChildren(...rows); box.hidden = false;
+  input.setAttribute("aria-expanded", "true");
+  if (sug.at >= 0) input.setAttribute("aria-activedescendant", "sug-" + sug.at); else input.removeAttribute("aria-activedescendant");
+}
+function bootSug() {
+  const input = $("dest-input"), box = $("dest-sug");
+  input.addEventListener("input", () => { sug.at = -1; drawSug(); });
+  input.addEventListener("focus", () => { if (input.value.trim()) drawSug(); });
+  input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input && !box.contains(document.activeElement)) hideSug(); }, 200));
+  input.addEventListener("keydown", e => {
+    if (e.key === "Escape") { if (!box.hidden) { e.preventDefault(); hideSug(); } return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    if (!sug.list.length) return;
+    e.preventDefault();
+    const n = sug.list.length;
+    sug.at = e.key === "ArrowDown" ? (sug.at + 1) % n : (sug.at <= 0 ? n - 1 : sug.at - 1);
+    drawSug();
+  });
+  box.addEventListener("mousedown", e => e.preventDefault());   // keep the keyboard up while tapping a suggestion
+}
 async function addDestination(text) {
   const place = String(text || "").trim().slice(0, 60);
   if (!place || state.busy || !state.ready) return;
@@ -1791,7 +1884,8 @@ function start(saved) {
     if (id && id !== trip.id) { if (state.ready) openTrip(id); else pendingTrip = id; }
     else if (!id && trip.id) closeTrip();
   });
-  $("add-form").addEventListener("submit", e => { e.preventDefault(); addDestination($("dest-input").value); });
+  $("add-form").addEventListener("submit", e => { e.preventDefault(); const s = sug.list[sug.at]; hideSug(); if (s) pickSug(s); else addDestination($("dest-input").value); });
+  bootSug();
   $("wallet-form").addEventListener("submit", e => { e.preventDefault(); addProgram($("wallet-name").value); });
   bootPast();
   renderWallet();
