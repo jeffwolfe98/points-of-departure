@@ -2,8 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#37503f">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e3e9e4">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Departure">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
@@ -214,6 +217,13 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--on-forest); border-radius: 12px; padding: 10px 14px; display: flex; gap: 14px; align-items: center; font-size: 14px; max-width: calc(100% - 32px); z-index: 5; }
 .toast button { background: none; border: 0; color: var(--gold); font-weight: 700; text-decoration: underline; }
 .detail { background: var(--card); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.est-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.est-total { font: 700 26px/1 var(--font-display); }
+.est-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 76px; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
+.est-row small { display: block; color: var(--muted); font-size: 13px; }
+.est-pick { display: flex; gap: 4px; }
+.est-pick .chip { padding: 8px 9px; min-width: 38px; }
+.est-amt { text-align: right; font-variant-numeric: tabular-nums; }
 .detail .award { border-top: 0; margin-top: 0; padding-top: 0; }
 .dest-cal .btn-plan { margin-top: 4px; }
 .btn-plan { align-self: flex-start; background: none; border: 2px solid var(--gold); border-radius: 10px; padding: 8px 12px; font: 700 11px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; }
@@ -304,13 +314,13 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .account b { color: var(--ink); letter-spacing: .08em; }
 @media (max-width: 1080px) { .dash { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 860px) {
-  .app { grid-template-columns: minmax(0, 1fr); padding: 12px 12px 86px; }
+  .app { grid-template-columns: minmax(0, 1fr); padding: calc(12px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) calc(92px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px)); }
   .side { position: static; min-height: 0; padding: 12px 14px; }
   .side .nav, .side-foot { display: none; }
-  .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; position: fixed; left: 12px; right: 12px; bottom: 12px; background: var(--forest); border-radius: 20px; padding: 6px; z-index: 4; box-shadow: 0 6px 22px rgba(20, 40, 30, .28); }
+  .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; position: fixed; left: calc(12px + env(safe-area-inset-left, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--forest); border-radius: 20px; padding: 6px; z-index: 4; box-shadow: 0 6px 22px rgba(20, 40, 30, .28); }
   .tabbar button { flex-direction: column; gap: 5px; padding: 9px 4px 8px; font-size: 10px; text-align: center; border-radius: 14px; }
   .tabbar button[aria-current="page"] { background: var(--card); color: var(--forest); }
-  .toast { bottom: 92px; }
+  .toast { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
   .months { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .dest { grid-template-columns: minmax(0, 1fr); }
   .pillfield, .sugwrap { flex: 1 1 100%; }
@@ -1524,7 +1534,7 @@ function validMeta(d) {
   const start = parseDay(d.start) ? d.start : "", days = Math.max(1, Math.min(30, parseInt(d.days) || 7));
   const mo = v => { const n = parseInt(v); return n >= 0 && n <= 11 ? n : null; };
   return { start, days, daysMax: Math.max(days, Math.min(30, parseInt(d.daysMax) || days)),
-    mode: MODES.some(m => m[0] === d.mode) ? d.mode : (start ? "dates" : "peak"), m1: mo(d.m1), m2: mo(d.m2), alert: !!d.alert };
+    mode: MODES.some(m => m[0] === d.mode) ? d.mode : (start ? "dates" : "peak"), m1: mo(d.m1), m2: mo(d.m2), alert: !!d.alert, est: /^[1-3]{5}$/.test(d.est || "") ? d.est : "22222" };
 }
 /* Which months a trip can happen in, from how the couple said they can travel. */
 function peakMonths(item) {
@@ -1685,10 +1695,10 @@ function buildWhen(force) {              // the fields under "When can you go?",
 async function onMeta() {
   const cur = trip.meta, v = (id, fallback) => $(id) ? $(id).value : fallback;
   trip.meta = validMeta({ mode: cur.mode, start: v("trip-start", cur.start), days: v("trip-days", cur.days), daysMax: v("trip-days-max", cur.daysMax),
-    m1: v("trip-m1", cur.m1), m2: v("trip-m2", cur.m2), alert: $("trip-alert") ? $("trip-alert").checked : cur.alert });
+    m1: v("trip-m1", cur.m1), m2: v("trip-m2", cur.m2), alert: $("trip-alert") ? $("trip-alert").checked : cur.alert, est: cur.est });
   buildForm(); refreshTripHead(); refreshTripBody();
   const m = trip.meta;
-  try { if (db) await db.doc("trips/" + trip.id).set({ start: m.start, days: m.days, daysMax: m.daysMax, mode: m.mode, m1: m.m1, m2: m.m2, alert: m.alert }); else persistLocalTrip(); }
+  try { if (db) await db.doc("trips/" + trip.id).set({ start: m.start, days: m.days, daysMax: m.daysMax, mode: m.mode, m1: m.m1, m2: m.m2, alert: m.alert, est: m.est }); else persistLocalTrip(); }
   catch (e) { tripSay("Couldn't save that. Try again.", true); }
 }
 function refreshTripHead() {
@@ -1781,6 +1791,74 @@ async function onTripSubmit(ev) {
   } catch (err) { tripSay("Couldn't save that. Check your connection and try again.", true); }
 }
 const removeBtn = e => el("button", { class: "remove", type: "button", "aria-label": "Remove " + e.title, title: "Remove", text: "×", onclick: () => deleteEntry(e) });
+/* ---------- trip estimate: one price level per part of the trip, totalled ----------
+   Rough daily prices for two people in US dollars, by how expensive the destination is (1 cheap to 4 very expensive). */
+const COST_LEVEL = { thailand:1, bali:1, india:1, nepal:1, egypt:1, morocco:1, peru:1, colombia:1, turkey:1, mongolia:1, vietnam:1, cambodia:1, philippines:1, srilanka:1,
+  portugal:2, spain:2, greece:2, czechia:2, hungary:2, croatia:2, mexico:2, costarica:2, southafrica:2, taiwan:2, china:2, jordan:2, brazil:2, namibia:2, patagonia:2, southkorea:2,
+  switzerland:4, iceland:4, norway:4, maldives:4, frenchpolynesia:4, tanzania:4, kenya:4, botswana:4, galapagos:4, antarctica:4, seychelles:4, victoriafalls:4 };   // everything else is 3
+const EST_RATES = {            // per day for two: [cheap, mid-range, upgraded]
+  1: { hotel: [50, 120, 350], food: [30, 70, 160], around: [15, 40, 120], fun: [20, 50, 150] },
+  2: { hotel: [90, 180, 450], food: [50, 110, 250], around: [25, 70, 180], fun: [30, 80, 220] },
+  3: { hotel: [130, 260, 650], food: [70, 150, 350], around: [30, 90, 220], fun: [40, 110, 300] },
+  4: { hotel: [180, 380, 1000], food: [100, 220, 450], around: [40, 120, 300], fun: [60, 180, 500] } };
+const EST_PARTS = [
+  ["Flights", ["Economy", "Premium economy", "Business class"]],
+  ["Hotel", ["Simple room or guesthouse", "Mid-range hotel", "Luxury hotel"]],
+  ["Food", ["Casual meals", "Restaurants most nights", "Fine dining"]],
+  ["Getting around", ["Buses and trains", "Rental car", "Premium car or private transfers"]],
+  ["Activities", ["Mostly free sights", "A few paid tours", "Private guides and splurges"]] ];
+const EST_STYLES = [["11111", "Cheap"], ["22222", "Mid-range"], ["33333", "Upgraded"]];
+function flightMiles(item) {
+  const g = geoOf(item), h = AIRPORTS[state.home];
+  if (!g || !h) return 0;
+  const r = Math.PI / 180, a = Math.sin((g[1] - h[0]) * r / 2) ** 2 + Math.cos(h[0] * r) * Math.cos(g[1] * r) * Math.sin((g[2] - h[1]) * r / 2) ** 2;
+  return 7918 * Math.asin(Math.sqrt(a));
+}
+function tripEstimate(item, meta) {
+  const lv = EST_RATES[COST_LEVEL[item.key] || 3], days = meta.days, miles = flightMiles(item);
+  const econ = Math.round((180 + 0.11 * miles) / 10) * 10;                 // round trip, each
+  const fare = [econ, Math.round(econ * 1.8 / 10) * 10, Math.round(econ * (miles < 1500 ? 2.5 : 4) / 50) * 50];
+  const pickOf = i => +meta.est[i] - 1;
+  return EST_PARTS.map(([name, labels], i) => {
+    const k = pickOf(i);
+    const amounts = i === 0 ? (miles ? fare.map(f => f * TRAVELERS) : [0, 0, 0]) : lv[["hotel", "food", "around", "fun"][i - 1]].map(v => v * days);
+    const lab = i === 0 && miles < 1500 && miles ? ["Economy", "Extra legroom", "First class"] : labels;
+    return { i, name, label: lab[k], labels: lab, amounts, amount: amounts[k], pick: k };
+  });
+}
+function setEst(i, k) {
+  const e = trip.meta.est.split(""); e[i] = String(k + 1); trip.meta.est = e.join(""); onMeta();
+}
+async function addEstimate(parts) {
+  const have = new Set(trip.entries.filter(e => e.kind === "cost").map(e => norm(e.title)));
+  let n = 0;
+  try {
+    for (const p of parts) {
+      const title = p.name + ": " + p.label.toLowerCase();
+      if (!p.amount || have.has(norm(title))) continue;
+      const e = validEntry({ kind: "cost", title, amount: p.amount, src: "guide", added: Date.now() + n }, newId(title));
+      if (e) { await saveEntry(e); n++; }
+    }
+    tripSay(n ? "Added " + n + (n === 1 ? " estimate" : " estimates") + " to Other costs." : "Those estimates are already in Other costs.");
+  } catch (err) { tripSay("Couldn't add that. Try again.", true); }
+}
+function estimateBlock(item) {
+  const parts = tripEstimate(item, trip.meta), total = parts.reduce((t, p) => t + p.amount, 0), miles = flightMiles(item);
+  const chip = (text, on, onclick, label) => el("button", { class: "chip", type: "button", "aria-pressed": String(on), "aria-label": label || null, text, onclick });
+  const box = el("section", { class: "card detail est" },
+    el("div", { class: "est-head" }, el("h4", { class: "label", text: "Trip estimate" }), el("b", { class: "est-total", text: money(total) })),
+    el("p", { class: "fine", text: "For " + TRAVELERS + " people, " + trip.meta.days + " days" + (miles ? ", flights from " + state.home : "") + ". Pick one style, or set each part on its own." }),
+    el("div", { class: "chips" }, EST_STYLES.map(([code, label]) => chip(label, trip.meta.est === code, () => { trip.meta.est = code; onMeta(); }))));
+  for (const p of parts) {
+    box.append(el("div", { class: "est-row" },
+      el("div", { class: "row-main" }, el("b", { text: p.name }), el("small", { text: p.i === 0 && !miles ? "Set your home airport to estimate flights." : p.label })),
+      el("div", { class: "est-pick", role: "group", "aria-label": p.name + " price level" }, ["$", "$$", "$$$"].map((t, k) => chip(t, p.pick === k, () => setEst(p.i, k), p.name + ": " + p.labels[k] + ", " + money(p.amounts[k])))),
+      el("b", { class: "est-amt", text: money(p.amount) })));
+  }
+  box.append(el("button", { class: "chip", type: "button", text: "Add this estimate to the budget", onclick: () => addEstimate(parts) }),
+    el("p", { class: "fine", text: "Rough cash prices, not live. Flights booked with points come off this total." }));
+  return box;
+}
 function block(title, sub, rows, emptyText) {
   return el("section", { class: "block" }, el("div", { class: "block-head" }, el("h3", { text: title }), sub ? el("span", { text: sub }) : null),
     rows.length ? rows : el("p", { text: emptyText }));
@@ -1816,6 +1894,7 @@ function refreshTripBody() {
     out.push(block("Flights and reservations", rows.length ? rows.length + " booked" : "", rows, "Add each flight, hotel or tour. Enter the points used and the cash price to see what your points were worth."));
   } else if (trip.tab === "budget") {
     const books = of("book"), costs = of("cost");
+    out.push(estimateBlock(item));
     const used = books.reduce((t, e) => t + e.points, 0);
     const cash = books.reduce((t, e) => t + e.cash, 0) + costs.reduce((t, e) => t + e.amount, 0);
     const saved = books.reduce((t, e) => t + (e.points && e.value > e.cash ? e.value - e.cash : 0), 0);
