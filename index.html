@@ -319,6 +319,8 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .info-grid .pick { position: relative; border: 0; padding: 0; border-radius: 10px; overflow: hidden; background: var(--bg); aspect-ratio: 1; }
 .info-grid .pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .info-grid .pick span { position: absolute; left: 4px; bottom: 4px; background: rgba(20, 35, 28, .75); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; }
+.idea-box { display: grid; gap: 8px; margin-top: 10px; justify-items: start; }
+.idea-box .row, .idea-box .fld { width: 100%; }
 .party-add { display: flex; gap: 8px; margin-top: 10px; }
 .party-add input { flex: 1 1 auto; min-width: 0; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: #fff; padding: 0 10px; font: inherit; }
 .edit-row { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 4px; }
@@ -1339,6 +1341,10 @@ function subscribeStore() {
     state.tripMeta = {}; snap.docs.forEach(d => { state.tripMeta[d.id] = validMeta(d.data()); });
     if (state.ready && !trip.id) render();
   }, () => {});
+  db.collection("ideas").onSnapshot(snap => {                    // things to do, by city, for the Ideas button on each day
+    state.ideas = snap.docs.map(d => validIdeas(d.data(), d.id)).filter(Boolean);
+    if (trip.id && trip.tab === "plan") refreshTripBody();
+  }, () => {});
   db.collection("fares").onSnapshot(snap => {
     state.fares = snap.docs.map(d => validFare(d.data(), d.id)).filter(Boolean);
     renderFares();
@@ -2078,6 +2084,29 @@ function estimateBlock(item) {
     el("p", { class: "fine", text: "Rough cash prices, not live. Flights booked with points come off this total." }));
   return box;
 }
+/* ---------- ideas for a day: things to do in a city, one tap to add ---------- */
+function validIdeas(d, id) {
+  if (!d || typeof d.city !== "string" || !d.city.trim() || !Array.isArray(d.items)) return null;
+  const items = d.items.map(x => x && typeof x.t === "string" && x.t.trim() ? { t: x.t.trim().slice(0, 80), n: String(x.n || "").trim().slice(0, 160) } : null).filter(Boolean).slice(0, 30);
+  return items.length ? { id, city: d.city.trim().slice(0, 40), place: String(d.place || ""), items } : null;
+}
+function ideaBox(n, plans, item) {
+  const open = trip.ideasDay === n, all = state.ideas || [];
+  const btn = el("button", { class: "chip", type: "button", "aria-expanded": String(open), text: open ? "Hide ideas" : "Ideas for this day", onclick: () => { trip.ideasDay = open ? null : n; refreshTripBody(); } });
+  if (!open) return el("div", { class: "idea-box" }, btn);
+  const mine = all.filter(c => c.place === item.key), cities = [...mine, ...all.filter(c => c.place !== item.key)].sort((a, b) => (b.place === item.key) - (a.place === item.key) || a.city.localeCompare(b.city));
+  if (!cities.length) return el("div", { class: "idea-box" }, btn, el("p", { class: "fine", text: "No city ideas are saved yet." }));
+  const cur = cities.find(c => c.id === trip.ideasCity) || cities[0];
+  const sel = el("select", { "aria-label": "City", onchange: ev => { trip.ideasCity = ev.target.value; refreshTripBody(); } }, cities.map(c => el("option", { value: c.id, text: c.city })));
+  sel.value = cur.id;
+  const have = new Set(plans.map(e => norm(e.title)));
+  const left = cur.items.filter(x => !have.has(norm(x.t)));
+  return el("div", { class: "idea-box" }, btn, fld("Ideas in", sel),
+    left.length ? left.map(x => el("div", { class: "row" },
+      el("div", { class: "row-main" }, el("b", { text: x.t }), x.n ? el("small", { text: x.n }) : null),
+      el("button", { class: "chip", type: "button", "aria-label": "Add " + x.t + " to this day", text: "Add", onclick: () => saveEntry({ id: newId(x.t), kind: "plan", title: x.t, note: x.n, day: n, src: "idea", added: Date.now() }).catch(() => tripSay("Couldn't save that. Try again.", true)) })))
+      : el("p", { class: "fine", text: "Every idea for " + cur.city + " is already on your itinerary." }));
+}
 /* ---------- details for one stop: a few pictures and why it is worth it ---------- */
 function titleBtn(e) {
   return el("button", { class: "title-btn", type: "button", "aria-label": "Details for " + e.title, onclick: () => openInfo(e) },
@@ -2274,7 +2303,7 @@ function refreshTripBody() {
       removeBtn(e));
     const ideas = plans.filter(e => !e.day || e.day > trip.meta.days);
     out.push(block("Ideas", ideas.length + (ideas.length === 1 ? " idea" : " ideas") + " not on a day yet", ideas.map(row), "Add places you want to see, then move each one onto a day."));
-    for (let n = 1; n <= trip.meta.days; n++) out.push(block(dayLabel(n, true), "", [...dayBookings(of("book"), n), ...plans.filter(e => e.day === n).map(row)], "Nothing planned yet."));
+    for (let n = 1; n <= trip.meta.days; n++) { const blk = block(dayLabel(n, true), "", [...dayBookings(of("book"), n), ...plans.filter(e => e.day === n).map(row)], "Nothing planned yet."); blk.append(ideaBox(n, plans, item)); out.push(blk); }
   } else if (trip.tab === "book") {
     const rows = of("book").sort((a, b) => (a.date || "9").localeCompare(b.date || "9") || a.added - b.added).map(e => {
       const cpp = e.points && e.value > e.cash ? (e.value - e.cash) / e.points * 100 : 0;
