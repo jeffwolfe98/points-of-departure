@@ -321,6 +321,11 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .info-grid .pick span { position: absolute; left: 4px; bottom: 4px; background: rgba(20, 35, 28, .75); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; }
 .block.is-today { box-shadow: inset 0 0 0 2px var(--gold); scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 10px); }
 .block.is-today .block-head span { color: var(--forest); font-weight: 700; }
+.mv-pair { display: inline-flex; gap: 4px; }
+.chip.mv { padding: 5px 9px; line-height: 1; }
+.chip.mv:disabled { opacity: .35; }
+.route { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.route span { flex: 1 1 180px; }
 .leg { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-left: 6px; padding: 5px 0 5px 12px; border-left: 2px dashed var(--line); font-size: 12.5px; color: var(--muted); }
 .leg a { color: var(--forest); flex: none; }
 .idea-box { display: grid; gap: 8px; margin-top: 10px; justify-items: start; }
@@ -1790,6 +1795,7 @@ function validEntry(d, id) {
     points: Array.isArray(d.points) ? 0 : +d.points || 0, cash: +d.cash || 0, value: +d.value || 0, amount: +d.amount || 0, done: !!d.done,
     who: String(d.who || "").slice(0, 24), by: String(d.by || "").slice(0, 24), pay: ["paid", "due", "day"].includes(d.pay) ? d.pay : (d.kind === "book" ? "paid" : "day"), due: parseDay(d.due) ? d.due : "",
     why: (Array.isArray(d.why) ? d.why : Array.isArray(d.points) ? d.points : []).map(x => String(x).trim().slice(0, 140)).filter(Boolean).slice(0, 8),
+    ...(typeof d.ord === "number" && isFinite(d.ord) ? { ord: d.ord } : {}),
     ...(typeof d.lat === "number" && typeof d.lon === "number" && Math.abs(d.lat) <= 90 && Math.abs(d.lon) <= 180 ? { lat: d.lat, lon: d.lon, at: String(d.at || "").slice(0, 80) } : {}),
     photos: (Array.isArray(d.photos) ? d.photos : []).map(String).filter(u => /^https:\/\/[^\s"'<>]+$/.test(u)).slice(0, 6) };
 }
@@ -2153,6 +2159,65 @@ function withLegs(stops, rowOf, n) {     // a travel line between neighbouring s
   if (back) out.push(back);
   return out;
 }
+/* ---------- the order of a day's stops: moved by hand, or put on the shortest route ---------- */
+const byOrder = (a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9) || (a.time || "99").localeCompare(b.time || "99") || a.added - b.added;
+const dayStops = n => trip.entries.filter(e => e.kind === "plan" && e.day === n).sort(byOrder);
+function dayEnds(n, list) {              // the hotel the day starts from and the one it ends at, when close enough to count
+  const first = list.find(hasGeo), ok = h => h && first && milesBetween(h, first) < 60 ? h : null;
+  return [ok(stayAt(n, true) || stayAt(n, false)), n < trip.meta.days ? ok(stayAt(n, false)) : null];
+}
+function routeMiles(n, list) {
+  const [a, b] = dayEnds(n, list), path = [a, ...list.filter(hasGeo), b].filter(Boolean);
+  let mi = 0; for (let i = 1; i < path.length; i++) mi += milesBetween(path[i - 1], path[i]);
+  return mi;
+}
+function shortestOrder(n) {              // timed stops keep their order; the rest slot in wherever they add the least travel
+  const list = dayStops(n), pinned = list.filter(hasGeo), loose = list.filter(e => !hasGeo(e));
+  const route = pinned.filter(e => e.time).sort((x, y) => x.time.localeCompare(y.time)), free = pinned.filter(e => !e.time);
+  const lock = route.filter(e => e.time < "12:00").length;   // nothing goes ahead of a morning appointment
+  while (free.length) {
+    let best = null;
+    for (const f of free) for (let i = lock; i <= route.length; i++) {
+      const cost = routeMiles(n, [...route.slice(0, i), f, ...route.slice(i)]);
+      if (!best || cost < best.cost) best = { f, i, cost };
+    }
+    route.splice(best.i, 0, best.f); free.splice(free.indexOf(best.f), 1);
+  }
+  return [...route, ...loose];
+}
+async function saveOrder(n, list, keepUndo) {
+  const prev = dayStops(n).map(e => [e.id, e.ord]);
+  try {
+    for (let i = 0; i < list.length; i++) if (list[i].ord !== (i + 1) * 10) await saveEntry({ ...list[i], ord: (i + 1) * 10 });
+    trip.undo = keepUndo ? { n, prev } : null; refreshTripBody();
+  } catch (err) { tripSay("Couldn't save the new order. Try again.", true); }
+}
+async function undoOrder() {
+  const u = trip.undo; if (!u) return; trip.undo = null;
+  try {
+    for (const [id, ord] of u.prev) { const cur = trip.entries.find(e => e.id === id); if (!cur || cur.ord === ord) continue; const { ord: drop, ...rest } = cur; await saveEntry(ord == null ? rest : { ...rest, ord }); }
+    refreshTripBody();
+  } catch (err) { tripSay("Couldn't undo that. Try again.", true); }
+}
+function moveStop(e, dir) {
+  const list = dayStops(e.day), i = list.findIndex(x => x.id === e.id), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]]; saveOrder(e.day, list, false);
+}
+function moveBtns(e, list) {
+  const i = list.findIndex(x => x.id === e.id);
+  const b = (dir, text, word) => el("button", { class: "chip mv", type: "button", text, "aria-label": "Move " + e.title + " " + word, title: "Move " + word, disabled: dir < 0 ? i === 0 : i === list.length - 1, onclick: () => moveStop(e, dir) });
+  return el("span", { class: "mv-pair" }, b(-1, "↑", "earlier"), b(1, "↓", "later"));
+}
+function routeBar(n) {
+  const list = dayStops(n); if (list.filter(hasGeo).length < 2) return null;
+  const fmt = mi => (mi < 10 ? Math.round(mi * 10) / 10 : Math.round(mi)) + " mi";
+  const now = routeMiles(n, list), best = shortestOrder(n), short = routeMiles(n, best), saves = now - short > 0.05;
+  return el("div", { class: "route" },
+    el("span", { text: "Travel this day: about " + fmt(now) + (saves ? ". Shortest order is " + fmt(short) + "." : ". This is the shortest order.") }),
+    saves ? el("button", { class: "chip", type: "button", text: "Use shortest route", onclick: () => saveOrder(n, best, true) }) : null,
+    trip.undo && trip.undo.n === n ? el("button", { class: "chip", type: "button", text: "Undo", onclick: undoOrder }) : null);
+}
 async function lookupPlace(q, near) {    // OpenStreetMap's free place search; with "near", only looks around that pin
   const box = near ? "&bounded=1&viewbox=" + [near.lon - 0.6, near.lat + 0.3, near.lon + 0.6, near.lat - 0.3].map(x => x.toFixed(3)).join(",") : "";
   const res = await (await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1" + box + "&q=" + encodeURIComponent(q))).json();
@@ -2369,18 +2434,19 @@ function refreshTripBody() {
   const of = kind => trip.entries.filter(e => e.kind === kind).sort((a, b) => a.added - b.added);
   const item = tripItem(), out = [];
   if (trip.tab === "plan") {
-    const plans = of("plan").sort((a, b) => (a.time || "99").localeCompare(b.time || "99") || a.added - b.added);
-    const row = e => el("div", { class: "row" },
+    const plans = of("plan").sort(byOrder);
+    const row = (e, list) => el("div", { class: "row" },
       e.time ? el("span", { class: "row-time", text: e.time }) : null,
       el("div", { class: "row-main" }, titleBtn(e), e.note ? el("small", { text: e.note }) : null, e.src === "claude" ? el("small", { text: "Suggested by Claude" }) : null),
       daySelect(null, e.day, ev => changeEntry(e, { day: +ev.target.value })),
       trip.meta.party.length ? whoSelect(null, whoOf(e), ev => changeEntry(e, { who: ev.target.value })) : null,
       el("a", { href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.title + " " + item.name), target: "_blank", rel: "noopener", text: "Map" }),
+      list && list.length > 1 ? moveBtns(e, list) : null,
       removeBtn(e));
     const ideas = plans.filter(e => !e.day || e.day > trip.meta.days);
-    out.push(block("Ideas", ideas.length + (ideas.length === 1 ? " idea" : " ideas") + " not on a day yet", ideas.map(row), "Add places you want to see, then move each one onto a day."));
+    out.push(block("Ideas", ideas.length + (ideas.length === 1 ? " idea" : " ideas") + " not on a day yet", ideas.map(e => row(e)), "Add places you want to see, then move each one onto a day."));
     const st0 = parseDay(trip.meta.start), todayN = st0 ? Math.round((new Date().setHours(0, 0, 0, 0) - st0) / 864e5) + 1 : 0;
-    for (let n = 1; n <= trip.meta.days; n++) { const blk = block(dayLabel(n, true), n === todayN ? "Today" : "", withLegs([...dayBookings(of("book"), n), ...plans.filter(e => e.day === n)], e => e.kind === "book" ? bookRow(e) : row(e), n), "Nothing planned yet."); blk.append(ideaBox(n, plans, item)); if (n === todayN) { blk.id = "day-today"; blk.classList.add("is-today"); } out.push(blk); }
+    for (let n = 1; n <= trip.meta.days; n++) { const mine = plans.filter(e => e.day === n), blk = block(dayLabel(n, true), n === todayN ? "Today" : "", withLegs([...dayBookings(of("book"), n), ...mine], e => e.kind === "book" ? bookRow(e) : row(e, mine), n), "Nothing planned yet."); const rb = routeBar(n); if (rb) blk.append(rb); blk.append(ideaBox(n, plans, item)); if (n === todayN) { blk.id = "day-today"; blk.classList.add("is-today"); } out.push(blk); }
     locateStops();
   } else if (trip.tab === "book") {
     const rows = of("book").sort((a, b) => (a.date || "9").localeCompare(b.date || "9") || a.added - b.added).map(e => {
