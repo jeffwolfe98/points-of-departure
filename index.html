@@ -328,6 +328,10 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .day-title span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
 .day-acts { display: flex; gap: 6px; flex: none; }
 .chip.gold { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); font-weight: 700; }
+.tick { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); background: none; padding: 0; font: 700 13px/1 var(--font-display); color: var(--gold-ink); }
+.stop.is-done .tick { background: var(--gold); border-color: var(--gold); }
+.stop.is-done .title-btn b, .stop.is-done .row-time { color: var(--muted); font-weight: 500; }
+.stop.is-done .title-btn img { opacity: .6; }
 .stop { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .stop.can-drag { touch-action: pan-y; }
 .stop.dragging { position: relative; z-index: 5; background: var(--card); border-top-color: transparent; border-radius: 12px; box-shadow: 0 8px 24px rgba(20, 35, 28, .22); padding-left: 8px; padding-right: 8px; }
@@ -1990,7 +1994,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.1";
+const BUILD = "2026-12-30.2";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -2562,7 +2566,9 @@ function refreshTripBody() {
   if (trip.tab === "plan") {
     const plans = of("plan").sort(byOrder);
     const row = (e, drag) => {
-      const r = el("div", { class: "row stop" + (drag ? " can-drag" : ""), "data-stop": e.id }, e.time ? el("span", { class: "row-time", text: e.time }) : null, el("div", { class: "row-main" }, titleBtn(e)));
+      const r = el("div", { class: "row stop" + (drag ? " can-drag" : "") + (e.done ? " is-done" : ""), "data-stop": e.id },
+        e.day ? el("button", { class: "tick", type: "button", role: "checkbox", "aria-checked": String(e.done), "aria-label": "Visited " + e.title, text: e.done ? "✓" : "", onclick: () => changeEntry(e, { done: !e.done }) }) : null,
+        e.time ? el("span", { class: "row-time", text: e.time }) : null, el("div", { class: "row-main" }, titleBtn(e)));
       if (drag) holdDrag(r, e);
       return r;
     };
