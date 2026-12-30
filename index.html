@@ -2105,7 +2105,7 @@ function estimateBlock(item) {
 /* ---------- ideas for a day: things to do in a city, one tap to add ---------- */
 function validIdeas(d, id) {
   if (!d || typeof d.city !== "string" || !d.city.trim() || !Array.isArray(d.items)) return null;
-  const items = d.items.map(x => x && typeof x.t === "string" && x.t.trim() ? { t: x.t.trim().slice(0, 80), n: String(x.n || "").trim().slice(0, 160) } : null).filter(Boolean).slice(0, 30);
+  const items = d.items.map(x => x && typeof x.t === "string" && x.t.trim() ? { t: x.t.trim().slice(0, 80), n: String(x.n || "").trim().slice(0, 160), w: (Array.isArray(x.w) ? x.w : []).map(v => String(v).trim().slice(0, 140)).filter(Boolean).slice(0, 3) } : null).filter(Boolean).slice(0, 30);
   return items.length ? { id, city: d.city.trim().slice(0, 40), place: String(d.place || ""), items } : null;
 }
 function ideaBtn(n) {
@@ -2125,7 +2125,7 @@ function ideaBox(n, plans, item) {
   return el("div", { class: "idea-box" }, sel,
     left.length ? left.map(x => el("div", { class: "row" },
       el("div", { class: "row-main" }, el("b", { text: x.t }), x.n ? el("small", { text: x.n }) : null),
-      el("button", { class: "chip", type: "button", "aria-label": "Add " + x.t + " to this day", text: "Add", onclick: () => saveEntry({ id: newId(x.t), kind: "plan", title: x.t, note: x.n, day: n, src: "idea", added: Date.now() }).catch(() => tripSay("Couldn't save that. Try again.", true)) })))
+      el("button", { class: "chip", type: "button", "aria-label": "Add " + x.t + " to this day", text: "Add", onclick: () => saveEntry({ id: newId(x.t), kind: "plan", title: x.t, note: x.n, why: x.w, day: n, src: "idea", added: Date.now() }).catch(() => tripSay("Couldn't save that. Try again.", true)) })))
       : el("p", { class: "fine", text: "All added." }));
 }
 /* ---------- getting between stops: rough walk and drive times from the distance between two pins ---------- */
@@ -2293,6 +2293,25 @@ function titleBtn(e) {
     e.photos[0] ? el("img", { src: e.photos[0], alt: "", loading: "lazy", referrerpolicy: "no-referrer", draggable: "false" }) : null,
     el("b", { text: e.title }));
 }
+/* why go: a stop's own bullets, else the matching saved idea, else the first lines of its Wikipedia article */
+const wikiWhy = {};
+function whyFor(e) {
+  if (e.why.length) return { list: e.why };
+  for (const c of state.ideas || []) { const x = c.items.find(i => norm(i.t) === norm(e.title)); if (x && x.w.length) return { list: x.w }; }
+  if (e.kind !== "plan") return null;
+  if (!(e.id in wikiWhy)) { wikiWhy[e.id] = null; lookupWhy(e); }
+  return wikiWhy[e.id];
+}
+async function lookupWhy(e) {
+  try {
+    const item = tripItem(), url = "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exsentences=3&gsrsearch=" + encodeURIComponent(e.title + (item ? " " + item.name : ""));
+    const res = await (await fetch(url)).json(), pg = Object.values((res.query && res.query.pages) || {})[0];
+    const words = t => norm(t).split(/[^a-z0-9]+/).filter(x => x.length > 3);
+    if (!pg || !pg.extract || !words(pg.title).some(x => words(e.title).includes(x))) return;   // only when the article is clearly about this stop
+    const list = pg.extract.replace(/\s*\([^)]*\)/g, "").split(/(?<=[.!?])\s+(?=[A-Z])/).map(t => t.trim()).filter(Boolean).slice(0, 3).map(t => t.length > 170 ? t.slice(0, 168).replace(/\s+\S*$/, "") + "…" : t);
+    if (list.length) { wikiWhy[e.id] = { list, src: "Wikipedia" }; if (trip.infoId === e.id) drawInfo(); }
+  } catch (err) { /* no bullets then */ }
+}
 function infoBox() {
   let d = $("info"); if (d) return d;
   d = el("dialog", { id: "info", class: "info" });
@@ -2320,7 +2339,8 @@ function drawInfo() {
   if (e.photos.length) kids.push(el("div", { class: "info-photos" }, e.photos.map(u => img(u))));
   const meta = [e.kind === "book" ? e.type : "", day ? fullDay(day) : "", e.time || "", e.conf ? "Conf. " + e.conf : ""].filter(Boolean).join(" · ");
   if (meta) kids.push(el("p", { class: "fine", text: meta }));
-  if (e.why.length) kids.push(el("ul", { class: "info-points" }, e.why.map(t => el("li", { text: t }))));
+  const why = whyFor(e);
+  if (why) kids.push(el("ul", { class: "info-points" }, why.list.slice(0, 3).map(t => el("li", { text: t }))), why.src ? el("p", { class: "fine", text: why.src }) : null);
   if (e.note) kids.push(el("p", { class: "fine", text: e.note }));
   if (e.kind === "plan") kids.push(el("div", { class: "info-move" },
     daySelect(null, e.day, ev => changeEntry(e, { day: +ev.target.value })),
