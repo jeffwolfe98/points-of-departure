@@ -8,8 +8,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Departure">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" type="image/png" href="apple-touch-icon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" href="apple-touch-icon.png?v=2">
 <title>Points of Departure</title>
 <meta name="claude:search" content="A travel wishlist that shows the best time of year to visit each place, for planning flights booked with points. Add destinations, pick the months you can travel, and say whether you are flexible; each place shows a twelve-month season strip, a verdict such as peak or off season, and when award seats usually go on sale. Each place also opens a trip plan with a day-by-day itinerary, bookings with points and cents-per-point value, a budget and a packing list. A points wallet keeps the balance of each rewards program and checks trips against it. A dashboard with a green navigation rail, a dotted world map card showing the next trip, stat tiles and a month strip, in deep green and gold on pale sage; on a phone the navigation is a bottom tab bar. Also a season calendar or best-time-to-go planner.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -55,8 +55,8 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 /* Navigation rail */
 .side { background: var(--forest); color: var(--on-forest); border-radius: 22px; padding: 20px 14px; display: flex; flex-direction: column; gap: 22px; position: sticky; top: 14px; min-height: calc(100vh - 28px); }
 .brand { display: flex; gap: 10px; align-items: center; padding: 0 6px; }
-.logo { flex: none; width: 66px; height: auto; overflow: visible; }
-.logo text { font: 700 70px/1 var(--font-display); fill: var(--on-forest); }
+.logo { flex: none; width: 46px; height: auto; overflow: visible; }
+.logo-pd { fill: var(--on-forest); }
 .brand h1 { font: 700 15px/1.15 var(--font-display); }
 .brand p { color: var(--on-forest-muted); font-size: 12px; }
 .nav { display: flex; flex-direction: column; gap: 4px; }
@@ -415,7 +415,7 @@ summary.trend-key::-webkit-details-marker { display: none; }
 #gate-join input { width: 100%; }
 #gate-auth[hidden], #gate-house[hidden] { display: none; }
 .gate .brand { padding: 0; }
-.gate .logo text { fill: var(--forest); }
+.gate .logo-pd { fill: var(--forest); }
 .gate .brand h1 { font-size: 20px; }
 .gate .brand p { color: var(--muted); }
 .gate .fld { flex: none; }
@@ -446,11 +446,9 @@ summary.trend-key::-webkit-details-marker { display: none; }
 <body>
 <div class="gate" id="gate" hidden>
   <div class="gate-card">
-    <div class="brand"><svg class="logo" viewBox="0 0 134 80" role="img" aria-label="PD monogram with a dotted route">
-        <text x="2" y="70">P</text><text x="62" y="70">D</text>
-        <circle cx="52" cy="64" r="6" fill="var(--gold)"/>
-        <path d="M52 52 Q70 -22 119 13" fill="none" stroke="var(--gold)" stroke-width="4" stroke-dasharray="1 9.500" stroke-linecap="round"/>
-        <circle cx="121" cy="15" r="5" fill="var(--gold)"/><circle cx="121" cy="15" r="10.500" fill="none" stroke="var(--gold)" stroke-width="2.600"/>
+    <div class="brand"><svg class="logo" viewBox="46 40 216 232" role="img" aria-label="PD monogram with a dotted route to a map pin">
+        <path class="logo-pd" fill-rule="evenodd" d="M50 204V57Q50 52 55 52H128A47 47 0 0 1 128 146H80V201Q64 193 50 204ZM80 79V119H128A20 20 0 0 0 128 79ZM144 189Q181 174 199 149A60 60 0 0 1 199 269H149Q144 269 144 264ZM174 176V242H199A33 33 0 0 0 199 176Z"/>
+        <g fill="var(--gold)"><circle cx="67" cy="218" r="18"/><circle cx="99" cy="192" r="9"/><circle cx="130" cy="174" r="9"/><circle cx="164" cy="155" r="9"/><circle cx="201" cy="128" r="9"/><path fill-rule="evenodd" d="M201 65A23 23 0 0 1 247 65Q247 73 228 104Q224 110 220 104Q201 73 201 65ZM214 65A10 10 0 1 0 234 65A10 10 0 1 0 214 65Z"/></g>
       </svg>
       <div><h1>Points of Departure</h1><p>Go when it's best</p></div>
     </div>
@@ -475,11 +473,9 @@ summary.trend-key::-webkit-details-marker { display: none; }
 <div class="app">
   <aside class="side">
     <div class="brand">
-      <svg class="logo" viewBox="0 0 134 80" role="img" aria-label="PD monogram with a dotted route">
-        <text x="2" y="70">P</text><text x="62" y="70">D</text>
-        <circle cx="52" cy="64" r="6" fill="var(--gold)"/>
-        <path d="M52 52 Q70 -22 119 13" fill="none" stroke="var(--gold)" stroke-width="4" stroke-dasharray="1 9.500" stroke-linecap="round"/>
-        <circle cx="121" cy="15" r="5" fill="var(--gold)"/><circle cx="121" cy="15" r="10.500" fill="none" stroke="var(--gold)" stroke-width="2.600"/>
+      <svg class="logo" viewBox="46 40 216 232" role="img" aria-label="PD monogram with a dotted route to a map pin">
+        <path class="logo-pd" fill-rule="evenodd" d="M50 204V57Q50 52 55 52H128A47 47 0 0 1 128 146H80V201Q64 193 50 204ZM80 79V119H128A20 20 0 0 0 128 79ZM144 189Q181 174 199 149A60 60 0 0 1 199 269H149Q144 269 144 264ZM174 176V242H199A33 33 0 0 0 199 176Z"/>
+        <g fill="var(--gold)"><circle cx="67" cy="218" r="18"/><circle cx="99" cy="192" r="9"/><circle cx="130" cy="174" r="9"/><circle cx="164" cy="155" r="9"/><circle cx="201" cy="128" r="9"/><path fill-rule="evenodd" d="M201 65A23 23 0 0 1 247 65Q247 73 228 104Q224 110 220 104Q201 73 201 65ZM214 65A10 10 0 1 0 234 65A10 10 0 1 0 214 65Z"/></g>
       </svg>
       <div><h1>Points of Departure</h1><p>Go when it's best</p></div>
     </div>
@@ -2275,7 +2271,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.14";
+const BUILD = "2026-12-30.15";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
