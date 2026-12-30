@@ -1970,7 +1970,7 @@ function renderReview() {
   const box = $("review-list"); if (!box || state.view !== "review") return;
   $("review-sub").textContent = list.length ? list.length + (list.length === 1 ? " booking" : " bookings") + " found in email. Nothing is added until you say so." : "";
   if (!db) { box.replaceChildren(el("div", { class: "empty", text: "Sign in to the shared planner to see bookings found in your email." })); return; }
-  if (!list.length) { box.replaceChildren(el("div", { class: "empty", text: "Nothing to review. When a booking email looks like it belongs to one of your trips, it shows up here for a yes or no." })); return; }
+  if (!list.length) { box.replaceChildren(el("div", { class: "empty", text: "Nothing to review. Forward a booking email to yourself and it is added to its trip the next morning." })); return; }
   box.replaceChildren(...list.map(s => {
     const d = parseDay(s.date), known = state.items.some(i => i.id === s.trip);
     const pick = el("select", { "aria-label": "Trip for " + s.title }, [known ? null : el("option", { value: "", text: "Choose a trip" }), ...state.items.map(i => el("option", { value: i.id, text: i.name }))]);
@@ -2183,7 +2183,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.6";
+const BUILD = "2026-12-30.7";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
