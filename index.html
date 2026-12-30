@@ -1923,7 +1923,7 @@ function dealBar(item) {                 // what counts as a good deal: the typi
 function validPrice(d, id) {
   if (!d || typeof d.trip !== "string" || !parseDay(d.at)) return null;
   const n = v => Math.max(0, Math.round(+v || 0));
-  return { id, trip: d.trip, at: d.at, biz: n(d.biz), econ: n(d.econ), split: n(d.split), avios: n(d.avios), fee: n(d.fee), day: parseDay(d.day) ? d.day : "", eday: parseDay(d.eday) ? d.eday : "" };
+  return { id, trip: d.trip, at: d.at, biz: n(d.biz), econ: n(d.econ), split: n(d.split), avios: n(d.avios), fee: n(d.fee), via: String(d.via || "").replace(/[^A-Za-z ]/g, "").slice(0, 20), day: parseDay(d.day) ? d.day : "", eday: parseDay(d.eday) ? d.eday : "" };
 }
 function validXfer(d, id) {
   if (!d || typeof d.from !== "string" || !(+d.rate >= 1)) return null;
@@ -1969,7 +1969,8 @@ function trendBlock(item) {
   if (!rows.length) return el("section", { class: "card detail" }, head, el("p", { class: "fine", text: "No seats found yet." }));
   const lo = rows.reduce((a, b) => val(b) < val(a) ? b : a), hi = rows.reduce((a, b) => val(b) > val(a) ? b : a), bar = useBiz ? dealBar(item) * 2 : 0;
   const flyOf = x => { const d = useBiz ? x.day : x.eday; return d ? "leaving " + fmtDate(parseDay(d), { month: "short", day: "numeric" }) : ""; };
-  const now = el("div", { class: "trend-now" }, el("b", { text: pts(val(last)) }), el("small", { text: [flyOf(last), "checked " + day(last)].filter(Boolean).join(" · ") }));
+  const viaOf = x => useBiz && x.via && x.split && (!x.biz || x.split < x.biz) ? "2 tickets via " + x.via : "";
+  const now = el("div", { class: "trend-now" }, el("b", { text: pts(val(last)) }), el("small", { text: [flyOf(last), viaOf(last), "checked " + day(last)].filter(Boolean).join(" · ") }));
   const say = el("p", { class: "fine", "aria-live": "polite", text: rows.length > 1 ? "Low " + pts(val(lo)) + " " + day(lo) + " · High " + pts(val(hi)) + " " + day(hi) : "Checked daily. The graph builds from here." });
   const kids = [head, now];
   if (rows.length > 1) {
@@ -2274,7 +2275,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.13";
+const BUILD = "2026-12-30.14";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
