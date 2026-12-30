@@ -1133,7 +1133,7 @@ function card(item, a) {
     const deal = (state.deals || []).find(x => x.trip === item.id && x.kind === "deal");
     if (deal) info.append(el("p", { class: "deal" }, el("strong", { text: "Good deal found. " }), "Open for details."));
     const now = priceNow(item);
-    if (now) info.append(el("p", { class: "why price-now" }, el("strong", { text: pts(now.val) + " pts" }), " " + now.cabin + " · round trip each"));
+    if (now) info.append(el("p", { class: "why price-now" }, el("strong", { text: pts(now.val) + " pts" }), " " + now.cabin + (now.fly ? " · leaving " + now.fly : " · round trip each")));
   }
   const cal = el("div", { class: "dest-cal" + (state.months.length ? " has-sel" : "") });
   if (item.exp.length) {
@@ -1797,7 +1797,7 @@ function validMeta(d) {
   const start = parseDay(d.start) ? d.start : "", days = Math.max(1, Math.min(30, parseInt(d.days) || 7));
   const mo = v => { const n = parseInt(v); return n >= 0 && n <= 11 ? n : null; };
   return { start, days, daysMax: Math.max(days, Math.min(30, parseInt(d.daysMax) || days)),
-    mode: MODES.some(m => m[0] === d.mode) ? d.mode : (start ? "dates" : "peak"), m1: mo(d.m1), m2: mo(d.m2), alert: !!d.alert, est: /^[1-3]{5}$/.test(d.est || "") ? d.est : "22222",
+    mode: MODES.some(m => m[0] === d.mode) ? d.mode : (start ? "dates" : "peak"), m1: mo(d.m1), m2: mo(d.m2), w1: parseDay(d.w1) && parseDay(d.w2) && d.w2 >= d.w1 ? d.w1 : "", w2: parseDay(d.w1) && parseDay(d.w2) && d.w2 >= d.w1 ? d.w2 : "", alert: !!d.alert, est: /^[1-3]{5}$/.test(d.est || "") ? d.est : "22222",
     party: (Array.isArray(d.party) ? d.party : []).map(x => String(x).trim().slice(0, 24)).filter((x, i, a) => x && x.toLowerCase() !== "us" && a.indexOf(x) === i).slice(0, 5),
     booked: !!d.booked, budget: Math.max(0, Math.round(+d.budget || 0)), checks: (Array.isArray(d.checks) ? d.checks : []).map(x => String(x).slice(0, 30)).slice(0, 20),
     sum: d.sum && typeof d.sum === "object" ? { ours: +d.sum.ours || 0, paid: +d.sum.paid || 0, later: +d.sum.later || 0, plans: +d.sum.plans || 0, books: +d.sum.books || 0, est: +d.sum.est || 0 } : null };
@@ -1837,6 +1837,7 @@ function nextWindowStart(runs) {         // first day of the soonest window that
 const stayText = meta => meta.mode !== "dates" && meta.daysMax > meta.days ? meta.days + " to " + meta.daysMax + " days" : meta.days + (meta.days === 1 ? " day" : " days");
 function whenText(item, meta) {
   if (meta.mode === "dates") { const d = parseDay(meta.start); return d ? "Exact dates: from " + fmtDate(d, { month: "short", day: "numeric", year: "numeric" }) + ", " + stayText(meta) : ""; }
+  if (meta.mode === "months" && meta.w1 && meta.w2) return "Leave " + fmtDate(parseDay(meta.w1), { month: "short", day: "numeric" }) + " to " + fmtDate(parseDay(meta.w2), { month: "short", day: "numeric", year: "numeric" }) + ", " + stayText(meta);
   const runs = windowRuns(item, meta); if (!runs.length) return "";
   return (meta.mode === "peak" ? "Flexible in peak season: " : "Any time from ") + runText(runs) + ", " + stayText(meta);
 }
@@ -1846,7 +1847,7 @@ function dealBar(item) {                 // what counts as a good deal: the typi
 function validPrice(d, id) {
   if (!d || typeof d.trip !== "string" || !parseDay(d.at)) return null;
   const n = v => Math.max(0, Math.round(+v || 0));
-  return { id, trip: d.trip, at: d.at, biz: n(d.biz), econ: n(d.econ), split: n(d.split), avios: n(d.avios), fee: n(d.fee) };
+  return { id, trip: d.trip, at: d.at, biz: n(d.biz), econ: n(d.econ), split: n(d.split), avios: n(d.avios), fee: n(d.fee), day: parseDay(d.day) ? d.day : "", eday: parseDay(d.eday) ? d.eday : "" };
 }
 function validXfer(d, id) {
   if (!d || typeof d.from !== "string" || !(+d.rate >= 1)) return null;
@@ -1880,7 +1881,8 @@ function priceNow(item) {               // the latest daily reading for a trip, 
   const all = (state.prices || []).filter(x => x.trip === item.id).sort((a, b) => a.at.localeCompare(b.at)), last = all[all.length - 1];
   if (!last) return null;
   const biz = last.split && (!last.biz || last.split < last.biz) ? last.split : last.biz;
-  return biz ? { val: biz * 2, cabin: "business", at: last.at } : last.econ ? { val: last.econ * 2, cabin: "economy", at: last.at } : null;
+  const fly = d => d ? fmtDate(parseDay(d), { month: "short", day: "numeric" }) : "";
+  return biz ? { val: biz * 2, cabin: "business", at: last.at, fly: fly(last.day) } : last.econ ? { val: last.econ * 2, cabin: "economy", at: last.at, fly: fly(last.eday) } : null;
 }
 function trendBlock(item) {
   const all = (state.prices || []).filter(x => x.trip === item.id).sort((a, b) => a.at.localeCompare(b.at));
@@ -1890,7 +1892,8 @@ function trendBlock(item) {
   const head = el("div", { class: "est-head" }, el("h4", { class: "label", text: "Points trend" }), el("span", { class: "fine", text: (useBiz ? "Business" : "Economy") + " · round trip each" }));
   if (!rows.length) return el("section", { class: "card detail" }, head, el("p", { class: "fine", text: "No seats found yet." }));
   const lo = rows.reduce((a, b) => val(b) < val(a) ? b : a), hi = rows.reduce((a, b) => val(b) > val(a) ? b : a), bar = useBiz ? dealBar(item) * 2 : 0;
-  const now = el("div", { class: "trend-now" }, el("b", { text: pts(val(last)) }), el("small", { text: day(last) }));
+  const flyOf = x => { const d = useBiz ? x.day : x.eday; return d ? "leaving " + fmtDate(parseDay(d), { month: "short", day: "numeric" }) : ""; };
+  const now = el("div", { class: "trend-now" }, el("b", { text: pts(val(last)) }), el("small", { text: [flyOf(last), "checked " + day(last)].filter(Boolean).join(" · ") }));
   const say = el("p", { class: "fine", "aria-live": "polite", text: rows.length > 1 ? "Low " + pts(val(lo)) + " " + day(lo) + " · High " + pts(val(hi)) + " " + day(hi) : "Checked daily. The graph builds from here." });
   const kids = [head, now];
   if (rows.length > 1) {
@@ -1905,7 +1908,7 @@ function trendBlock(item) {
     const base = say.textContent, dots = [];
     rows.forEach(r => {
       const dot = sv("circle", { cx: X(r), cy: Y(val(r)), r: rows.length > 30 ? 2.5 : 4, class: "trend-dot" + (bar && val(r) <= bar ? " good" : "") }), hit = sv("circle", { cx: X(r), cy: Y(val(r)), r: 14, class: "trend-hit", tabindex: "0", role: "button", "aria-label": day(r) + ", " + pts(val(r)) + " points" });
-      const show = () => { dots.forEach(d => d.classList.remove("on")); dot.classList.add("on"); say.textContent = day(r) + " · " + pts(val(r)) + (bar && val(r) <= bar ? " · good deal" : ""); };
+      const show = () => { dots.forEach(d => d.classList.remove("on")); dot.classList.add("on"); say.textContent = [day(r), pts(val(r)), flyOf(r), bar && val(r) <= bar ? "good deal" : ""].filter(Boolean).join(" · "); };
       hit.addEventListener("pointerenter", show); hit.addEventListener("click", show); hit.addEventListener("focus", show); hit.addEventListener("pointerleave", () => { dot.classList.remove("on"); say.textContent = base; });
       dots.push(dot); svg.append(dot, hit);
     });
@@ -2109,7 +2112,8 @@ function buildWhen(force) {              // the fields under "When can you go?",
   const kids = [];
   if (m.mode === "dates") kids.push(fld("Start date", el("input", { id: "trip-start", type: "date", onchange: onMeta })), days("trip-days", "Stay, days"));
   else {
-    if (m.mode === "months") kids.push(fld("From", monthSel("trip-m1")), fld("To", monthSel("trip-m2")));
+    if (m.mode === "months") kids.push(fld("From", monthSel("trip-m1")), fld("To", monthSel("trip-m2")),
+      fld("Leave after", el("input", { id: "trip-w1", type: "date", onchange: onMeta })), fld("Leave by", el("input", { id: "trip-w2", type: "date", onchange: onMeta })));
     kids.push(days("trip-days", "Shortest stay, days"), days("trip-days-max", "Longest stay, days"));
   }
   box.replaceChildren(...kids);
@@ -2117,14 +2121,14 @@ function buildWhen(force) {              // the fields under "When can you go?",
 async function onMeta() {
   const cur = trip.meta, v = (id, fallback) => $(id) ? $(id).value : fallback;
   trip.meta = validMeta({ mode: cur.mode, start: v("trip-start", cur.start), days: v("trip-days", cur.days), daysMax: v("trip-days-max", cur.daysMax),
-    m1: v("trip-m1", cur.m1), m2: v("trip-m2", cur.m2), alert: $("trip-alert") ? $("trip-alert").checked : cur.alert, est: cur.est, party: cur.party, booked: cur.booked, budget: cur.budget, checks: cur.checks, sum: cur.sum });
+    m1: v("trip-m1", cur.m1), m2: v("trip-m2", cur.m2), w1: v("trip-w1", cur.w1), w2: v("trip-w2", cur.w2), alert: $("trip-alert") ? $("trip-alert").checked : cur.alert, est: cur.est, party: cur.party, booked: cur.booked, budget: cur.budget, checks: cur.checks, sum: cur.sum });
   buildForm(); refreshTripHead(); refreshTripBody();
   try { await saveMeta(); }
   catch (e) { tripSay("Couldn't save that. Try again.", true); }
 }
 async function saveMeta() {
   const m = trip.meta;
-  if (db) await db.doc("trips/" + trip.id).set({ start: m.start, days: m.days, daysMax: m.daysMax, mode: m.mode, m1: m.m1, m2: m.m2, alert: m.alert, est: m.est, party: m.party, booked: m.booked, budget: m.budget, checks: m.checks, sum: m.sum });
+  if (db) await db.doc("trips/" + trip.id).set({ start: m.start, days: m.days, daysMax: m.daysMax, mode: m.mode, m1: m.m1, m2: m.m2, w1: m.w1, w2: m.w2, alert: m.alert, est: m.est, party: m.party, booked: m.booked, budget: m.budget, checks: m.checks, sum: m.sum });
   else persistLocalTrip();
 }
 function syncSum() {                    // booked trips keep their totals on the trip itself, so the Trips tab can show them without opening each one
@@ -2151,7 +2155,7 @@ function refreshTripHead() {
   document.querySelectorAll("#trip-modes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === m.mode)));
   const put = (id, val) => { const x = $(id); if (x && document.activeElement !== x) x.value = val; };
   const [d1, d2] = monthDefaults(item, m);
-  put("trip-start", m.start); put("trip-days", m.days); put("trip-days-max", m.daysMax); put("trip-m1", String(d1)); put("trip-m2", String(d2));
+  put("trip-start", m.start); put("trip-days", m.days); put("trip-days-max", m.daysMax); put("trip-m1", String(d1)); put("trip-m2", String(d2)); put("trip-w1", m.w1); put("trip-w2", m.w2);
   $("trip-alert").checked = m.alert;
   const canBook = m.mode === "dates" && parseDay(m.start), bb = $("trip-booked");
   bb.textContent = m.booked ? "Booked ✓ (tap to undo)" : canBook ? "Mark this trip as booked" : "Set exact dates to mark it booked";
@@ -2191,7 +2195,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.8";
+const BUILD = "2026-12-30.9";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
