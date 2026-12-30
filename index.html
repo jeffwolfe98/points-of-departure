@@ -203,10 +203,14 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .remove { background: none; border: 1px solid var(--line); border-radius: 50%; width: 28px; height: 28px; line-height: 1; flex: none; color: var(--muted); }
 .remove:hover { border-color: var(--ink); color: var(--ink); }
 .sortrow { margin: 0 0 12px; }
-.rank { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-.rank b { font: 700 15px/1 var(--font-display); min-width: 26px; }
-.rank button { background: none; border: 1px solid var(--line); border-radius: 50%; width: 34px; height: 34px; line-height: 1; color: var(--ink); }
-.rank button:disabled { opacity: .3; }
+.lounge { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.lounge p { margin: 4px 0; } .lounge b, .lounge small { display: block; } .lounge small { color: var(--muted); font-size: 13px; }
+.ranklist { display: grid; gap: 6px; margin-top: 8px; }
+.rankrow { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card, #fff); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.rankrow b { font: 700 16px/1 var(--font-display); min-width: 22px; }
+.rankrow span { flex: 1; font-weight: 600; }
+.rankrow i { color: var(--muted); font-style: normal; font-size: 20px; }
+.rankrow.drag { border-color: var(--gold); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
 .pill { align-self: flex-start; flex: none; border-radius: 999px; padding: 5px 11px; font: 700 10px/1.2 var(--font-display); letter-spacing: .12em; text-transform: uppercase; }
 .pill.p3 { background: var(--s3); color: var(--on-forest); }
 .pill.p2 { background: var(--s2); color: #0d2118; }
@@ -570,6 +574,11 @@ summary.trend-key::-webkit-details-marker { display: none; }
         </form>
         <div class="chips" id="wallet-chips"></div>
         <div class="status" id="wallet-status" role="status"></div>
+      </section>
+      <section class="addbar" aria-labelledby="lounge-title">
+        <div class="listhead"><h2 id="lounge-title">Lounge access</h2></div>
+        <div class="chips" id="lounge-chips" role="group" aria-label="Lounge passes you hold"></div>
+        <p class="fine">Tap what you hold. A business class ticket on Alaska's partner airlines includes a lounge by itself.</p>
       </section>
       <section class="addbar" aria-labelledby="fares-title">
         <div class="listhead"><h2 id="fares-title">Companion fares and free nights</h2><span id="fares-total"></span></div>
@@ -1143,9 +1152,7 @@ function card(item, a, pos, list) {
     const now = priceNow(item);
     if (now) info.append(el("p", { class: "why price-now" }, el("strong", { text: pts(now.val) + " pts" }), " " + now.cabin + (now.fly ? " · leaving " + now.fly : " · round trip each")));
     if (state.sort === "cost" && state.view === "wish") { const c = costOf(item); if (c) info.append(el("p", { class: "why" }, el("strong", { text: "About " + money(c) }), " for " + TRAVELERS)); }
-    if (state.sort === "rank" && state.view === "wish" && list) info.append(el("div", { class: "rank" }, el("b", { text: "#" + (pos + 1) }),
-      el("button", { type: "button", text: "↑", "aria-label": "Move " + item.name + " up", disabled: pos === 0, onclick: () => moveRank(list, pos, -1) }),
-      el("button", { type: "button", text: "↓", "aria-label": "Move " + item.name + " down", disabled: pos === list.length - 1, onclick: () => moveRank(list, pos, 1) })));
+    if (state.sort === "rank" && state.view === "wish" && list) pills.prepend(el("span", { class: "pill pex", text: "#" + (pos + 1) }));
   }
   const cal = el("div", { class: "dest-cal" + (state.months.length ? " has-sel" : "") });
   if (item.exp.length) {
@@ -1331,14 +1338,39 @@ function sortRows(rows) {
 }
 function renderSort() {
   const box = $("sort"); if (!box) return;
-  box.replaceChildren(...SORTS.map(([code, label]) => el("button", { class: "chip", type: "button", "aria-pressed": String(state.sort === code), text: label, onclick: () => { state.sort = code; saveSettings(); render(); } })));
+  box.replaceChildren(...SORTS.map(([code, label]) => el("button", { class: "chip", type: "button", "aria-pressed": String(state.sort === code), text: label, onclick: () => { state.sort = code; saveSettings(); render(); } })),
+    state.sort === "rank" ? el("button", { class: "chip gold", type: "button", text: "Reorder", onclick: openRank }) : null);
 }
-async function moveRank(list, i, step) {                      // swap two places, then number the whole list 1, 2, 3...
-  const order = list.map(r => r.item), j = i + step; if (j < 0 || j >= order.length) return;
-  [order[i], order[j]] = [order[j], order[i]];
-  const changed = order.filter((it, n) => it.rank !== n + 1); order.forEach((it, n) => { it.rank = n + 1; });
-  render();
-  try { for (const it of changed) await saveItem(it); } catch (e) { say("Couldn't save the new order. Check your connection.", true); }
+function openRank() {                    // names only: drag a row to its place
+  const order = sortRows(currentSource().filter(it => !((state.tripMeta || {})[it.id] || {}).booked).map(item => ({ item }))).map(r => r.item);
+  const box = el("div", { class: "ranklist" });
+  const number = () => [...box.children].forEach((r, n) => { r.firstChild.textContent = String(n + 1); });
+  const save = async () => {
+    const ids = [...box.children].map(r => r.dataset.id), changed = [];
+    ids.forEach((id, n) => { const it = state.items.find(x => x.id === id); if (it && it.rank !== n + 1) { it.rank = n + 1; changed.push(it); } });
+    render();
+    try { for (const it of changed) await saveItem(it); } catch (e) { say("Couldn't save the new order. Check your connection.", true); }
+  };
+  order.forEach(it => {
+    const row = el("div", { class: "rankrow", "data-id": it.id, tabindex: "0", role: "button", "aria-label": it.name + ". Use the up and down arrow keys to move." }, el("b"), el("span", { text: it.name }), el("i", { "aria-hidden": "true", text: "≡" }));
+    row.addEventListener("pointerdown", ev => {
+      ev.preventDefault(); row.setPointerCapture(ev.pointerId); row.classList.add("drag");
+      const move = e2 => {
+        const others = [...box.children].filter(r => r !== row), after = others.find(r => { const b = r.getBoundingClientRect(); return e2.clientY < b.top + b.height / 2; });
+        if (after) { if (row.nextSibling !== after) box.insertBefore(row, after); } else if (box.lastChild !== row) box.append(row);
+        number();
+      };
+      const up = () => { row.classList.remove("drag"); row.removeEventListener("pointermove", move); row.removeEventListener("pointerup", up); row.removeEventListener("pointercancel", up); save(); };
+      row.addEventListener("pointermove", move); row.addEventListener("pointerup", up); row.addEventListener("pointercancel", up);
+    });
+    row.addEventListener("keydown", ev => {
+      if (ev.key === "ArrowUp" && row.previousSibling) box.insertBefore(row, row.previousSibling); else if (ev.key === "ArrowDown" && row.nextSibling) box.insertBefore(row.nextSibling, row); else return;
+      ev.preventDefault(); number(); row.focus(); save();
+    });
+    box.append(row);
+  });
+  number();
+  sheet([el("h3", { text: "Priority" }), el("p", { class: "fine", text: "Drag into order." }), box]);
 }
 function renderChips() {
   const have = new Set(state.items.map(i => i.key).filter(Boolean));
@@ -1430,6 +1462,8 @@ function subscribeStore() {
       for (const k in bars || {}) { const n = Math.round(+(bars[k] && bars[k].bar) || 0); if (n > 0) state.bars[k] = { bar: n, why: String(bars[k].why || "").slice(0, 200) }; }
       if (trip.id) { refreshTripHead(); if (trip.tab === "guide") refreshTripBody(); }
     }
+    const ld = snap.docs.find(x => x.id === "lounge"), have = ((ld && ld.data() && ld.data().have) || []).filter(k => PASSES.some(p => p[0] === k));
+    if (ld && have.join() !== (state.passes || []).join()) { state.passes = have; renderLounge(); if (trip.id) refreshTripBody(); }
     const d = snap.docs.find(x => x.id === "home"), code = d && d.data() && String(d.data().code || "").toUpperCase();
     if (!/^[A-Z]{3}$/.test(code || "") || code === state.home) return;
     state.home = code; saveSettings(); render();
@@ -2053,7 +2087,7 @@ function validEntry(d, id) {
     points: Array.isArray(d.points) ? 0 : +d.points || 0, cash: +d.cash || 0, value: +d.value || 0, amount: +d.amount || 0, done: !!d.done,
     who: String(d.who || "").slice(0, 24), by: String(d.by || "").slice(0, 24), pay: ["paid", "due", "day"].includes(d.pay) ? d.pay : (d.kind === "book" ? "paid" : "day"), due: parseDay(d.due) ? d.due : "",
     why: (Array.isArray(d.why) ? d.why : Array.isArray(d.points) ? d.points : []).map(x => String(x).trim().slice(0, 140)).filter(Boolean).slice(0, 8),
-    ...(typeof d.ord === "number" && isFinite(d.ord) ? { ord: d.ord } : {}), meal: MEALS.includes(d.meal) ? d.meal : "", city: String(d.city || "").trim().slice(0, 40), from: String(d.from || "").trim().slice(0, 40),
+    ...(typeof d.ord === "number" && isFinite(d.ord) ? { ord: d.ord } : {}), meal: MEALS.includes(d.meal) ? d.meal : "", cabin: ["economy", "premium", "business", "first"].includes(d.cabin) ? d.cabin : "", city: String(d.city || "").trim().slice(0, 40), from: String(d.from || "").trim().slice(0, 40),
     ...(typeof d.lat === "number" && typeof d.lon === "number" && Math.abs(d.lat) <= 90 && Math.abs(d.lon) <= 180 ? { lat: d.lat, lon: d.lon, at: String(d.at || "").slice(0, 80) } : {}),
     photos: (Array.isArray(d.photos) ? d.photos : []).map(String).filter(u => /^https:\/\/[^\s"'<>]+$/.test(u)).slice(0, 6) };
 }
@@ -2240,7 +2274,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.11";
+const BUILD = "2026-12-30.12";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -2704,6 +2738,11 @@ function drawInfo() {
   const why = whyFor(e);
   if (why) kids.push(el("ul", { class: "info-points" }, why.list.slice(0, 3).map(t => el("li", { text: t }))), why.src ? el("p", { class: "fine", text: why.src }) : null);
   if (e.note) kids.push(el("p", { class: "fine", text: e.note }));
+  const lg = loungeFor(e);
+  if (flightEnds(e)) kids.push(el("div", { class: "info-move" }, pickList(null, "Cabin", [["economy", "Economy"], ["premium", "Premium economy"], ["business", "Business"], ["first", "First"]], cabinOf(e), ev => changeEntry(e, { cabin: ev.target.value }))));
+  if (lg) kids.push(el("div", { class: "lounge" }, el("h4", { class: "label", text: "Lounge at " + lg.code }),
+    lg.free ? el("p", {}, el("b", { text: lg.free[0] }), el("small", { text: [lg.free[1], "with your " + lg.free[2]].filter(Boolean).join(" · ") })) : el("p", { class: "fine", text: "None included with this ticket." }),
+    lg.other.length ? el("p", { class: "fine", text: "Also here: " + lg.other.map(o => o[0] + " (" + o[1] + ")").join(", ") }) : null));
   if (e.kind === "plan") kids.push(el("div", { class: "info-move" },
     daySelect(null, e.day, ev => changeEntry(e, { day: +ev.target.value })),
     pickList(null, "Meal", [["", "Not a meal"], ["breakfast", "Breakfast"], ["lunch", "Lunch"], ["dinner", "Dinner"]], e.meal, ev => changeEntry(e, { meal: ev.target.value })),
@@ -2776,7 +2815,49 @@ function dayBookings(books, n) {         // flights, hotels and tours show on th
   const iso = isoDay(new Date(s.getFullYear(), s.getMonth(), s.getDate() + n - 1));
   return books.filter(b => b.date === iso);
 }
-const bookRow = b => el("div", { class: "row stop" }, el("span", { class: "pill p1", text: b.type }), el("div", { class: "row-main" }, titleBtn(b)));
+/* ---------- lounges: what each pass or ticket opens, and which lounge to use before a flight ----------
+   Keys: ow = oneworld business or first ticket (or status), alaska = Alaska Lounge entry, pp = Priority Pass, amex = Amex Platinum, capone = Venture X.
+   Lounges are listed best first. A fourth value limits a lounge to flights on matching airlines. Gathered December 2026; lounges change. */
+const PASSES = [["pp", "Priority Pass"], ["alaska", "Alaska Lounge+"], ["amex", "Amex Platinum"], ["capone", "Venture X"], ["ow", "oneworld status"]];
+const PASS_WORD = { ow: "business class ticket", alaska: "Alaska Lounge entry", pp: "Priority Pass", amex: "Amex Platinum", capone: "Venture X" };
+const ONEWORLD = /alaska|american|british airways|finnair|japan airlines|\bjal\b|cathay|qantas|qatar|iberia|hawaiian|royal jordanian|malaysia airlines|fiji airways|oman air|royal air maroc|srilankan/i;
+const LOUNGES = {
+  PDX: [["Alaska Lounge", "", ["alaska"]], ["Escape Lounge", "Concourse D, gates 8 to 10", ["pp", "amex"]]],
+  SEA: [["Alaska Lounge", "Concourses C and D, North Satellite", ["alaska"]], ["Centurion Lounge", "Central Terminal", ["amex"]], ["The Club at SEA", "Concourse A and South Satellite", ["pp", "capone"]]],
+  LHR: [["Cathay Pacific Business Lounge", "Terminal 3, near gate 11", ["ow"], /finnair|cathay|american|japan airlines|qantas/i], ["British Airways Galleries Club", "Terminal 5 or 3, after security", ["ow"], /british airways/i], ["Club Aspire or No1 Lounge", "Terminal 3 or 5", ["pp", "capone"]]],
+  HEL: [["Finnair Business Lounge", "Near gate 21 (Europe) or gate 52 (UK and long flights)", ["ow"]], ["Aspire Lounge", "", ["pp", "capone"]]],
+  EDI: [["British Airways Lounge", "After security", ["ow"], /british airways/i], ["Aspire Lounge", "After security", ["pp", "capone"]]],
+  NRT: [["Japan Airlines Sakura Lounge", "Terminal 2", ["ow"]]], HND: [["Japan Airlines Sakura Lounge", "Terminal 3", ["ow"]]],
+  HNL: [["Alaska and Hawaiian lounge", "Terminal 1", ["alaska"]]]
+};
+function flightEnds(e) { const m = e.kind === "book" && e.type === "Flight" && e.title.match(/\b([A-Z]{3}) (?:to|→|-|–) ([A-Z]{3})\b/); return m ? [m[1], m[2]] : null; }
+function cabinOf(e) { return e.cabin || (/\bfirst class\b/i.test(e.title + " " + e.note) ? "first" : /business|club world|club europe/i.test(e.title + " " + e.note) ? "business" : /premium/i.test(e.title + " " + e.note) ? "premium" : "economy"); }
+function loungeFor(e) {                  // { free: [name, where, how] | null, other: [[name, how]...] } for the airport a flight leaves from
+  const ends = flightEnds(e); if (!ends || !LOUNGES[ends[0]]) return null;
+  const text = e.title + " " + e.note, cabin = cabinOf(e), front = cabin === "business" || cabin === "first";
+  const na = c => !!AIRPORTS[c] && c !== "LHR", abroad = !(na(ends[0]) && na(ends[1])), ocean = na(ends[0]) !== na(ends[1]);
+  const keys = new Set(state.passes || []), far = na(ends[0]) && na(ends[1]) && airMilesBetween(ends[0], ends[1]) >= 2000;
+  if (front && ONEWORLD.test(text) && abroad) { keys.add("ow"); if (ocean) keys.add("alaska"); }
+  if (front && /alaska|hawaiian/i.test(text) && far) keys.add("alaska");
+  if (keys.has("ow") && !ONEWORLD.test(text)) keys.delete("ow");                       // status only helps on a oneworld flight
+  const here = LOUNGES[ends[0]].filter(l => !l[3] || l[3].test(text)), hit = here.find(l => l[2].some(k => keys.has(k)));
+  return { code: ends[0], free: hit ? [hit[0], hit[1], PASS_WORD[hit[2].find(k => keys.has(k))]] : null,
+    other: here.filter(l => l !== hit).map(l => [l[0], l[2].map(k => PASS_WORD[k]).join(" or ")]) };
+}
+function airMilesBetween(a, b) {
+  const A = AIRPORTS[a], B = AIRPORTS[b]; if (!A || !B) return 0;
+  const r = x => x * Math.PI / 180, h = Math.sin(r(B[0] - A[0]) / 2) ** 2 + Math.cos(r(A[0])) * Math.cos(r(B[0])) * Math.sin(r(B[1] - A[1]) / 2) ** 2;
+  return 7918 * Math.asin(Math.sqrt(h));
+}
+function renderLounge() {
+  const box = $("lounge-chips"); if (!box) return;
+  const have = state.passes || [];
+  box.replaceChildren(...PASSES.map(([k, label]) => el("button", { class: "chip", type: "button", "aria-pressed": String(have.includes(k)), text: label, onclick: async () => {
+    state.passes = have.includes(k) ? have.filter(x => x !== k) : [...have, k]; renderLounge(); lsSet("ptp.lounge.v1", state.passes);
+    if (db) try { await db.doc("settings/lounge").set({ have: state.passes }); } catch (err) { say("Couldn't save that for both of you. It is saved on this device.", true); }
+  } })));
+}
+const bookRow = b => { const l = loungeFor(b); return el("div", { class: "row stop" }, el("span", { class: "pill p1", text: b.type }), el("div", { class: "row-main" }, titleBtn(b), l && l.free ? el("small", { text: "Lounge · " + l.free[0] }) : null)); };
 function partyBlock() {
   const p = trip.meta.party;
   const input = el("input", { type: "text", maxlength: "24", placeholder: "e.g. The Smiths", autocomplete: "off", "aria-label": "Add another couple" });
@@ -3158,6 +3239,7 @@ function start(saved) {
   state.months = Array.isArray(set.months) ? set.months.filter(m => Number.isInteger(m) && m >= 0 && m < 12) : [];
   state.flexible = !!set.flexible; state.hideOff = !!set.hideOff;
   state.sort = ["season", "rank", "cost", "points"].includes(set.sort) ? set.sort : "season";
+  state.passes = (lsGet("ptp.lounge.v1", []) || []).filter(k => PASSES.some(p => p[0] === k)); renderLounge();
   state.home = /^[A-Z]{3}$/.test(set.home) ? set.home : "";
   const VIEWS = ["dash", "wish", "wallet", "past", "review"];
   state.view = VIEWS.includes(saved && saved.view) ? saved.view : VIEWS.includes(set.view) ? set.view : "dash";
