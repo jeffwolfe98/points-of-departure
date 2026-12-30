@@ -2151,8 +2151,9 @@ function withLegs(stops, rowOf, n) {     // a travel line between neighbouring s
   if (back) out.push(back);
   return out;
 }
-async function lookupPlace(q) {          // OpenStreetMap's free place search
-  const res = await (await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" + encodeURIComponent(q))).json();
+async function lookupPlace(q, near) {    // OpenStreetMap's free place search; with "near", only looks around that pin
+  const box = near ? "&bounded=1&viewbox=" + [near.lon - 0.6, near.lat + 0.3, near.lon + 0.6, near.lat - 0.3].map(x => x.toFixed(3)).join(",") : "";
+  const res = await (await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1" + box + "&q=" + encodeURIComponent(q))).json();
   const g = res && res[0], lat = g ? +g.lat : NaN, lon = g ? +g.lon : NaN;
   return isFinite(lat) && isFinite(lon) ? { lat, lon, at: String(g.display_name || "").split(",").slice(0, 3).join(",").trim().slice(0, 80) } : null;
 }
@@ -2164,7 +2165,9 @@ async function locateStops() {           // quietly pins stops that are on a day
   if (!e || !item) return;
   geoBusy = true; geoTried.add(tid + "/" + e.id);
   try {
-    const g = await lookupPlace(e.title + ", " + item.name), hg = geoOf(item), home = hg ? { lat: hg[1], lon: hg[2] } : null;
+    const st = parseDay(trip.meta.start), bd = parseDay(e.date), n = e.kind === "plan" ? e.day : st && bd ? Math.round((bd - st) / 864e5) + 1 : 0;
+    const ref = (n > 0 && (stayAt(n, false) || stayAt(n, true))) || trip.entries.find(x => x.kind === "plan" && x.day === n && hasGeo(x)) || null;   // a chain shop should be the branch near that day's hotel
+    const g = ref ? await lookupPlace(e.title, ref) : await lookupPlace(e.title + ", " + item.name), hg = geoOf(item), home = hg ? { lat: hg[1], lon: hg[2] } : null;
     const cur = trip.id === tid && trip.entries.find(x => x.id === e.id);
     if (g && cur && !hasGeo(cur) && (!home || milesBetween(home, g) < 1500)) await saveEntry({ ...cur, ...g });
   } catch (err) { /* no pin, so no travel line */ }
