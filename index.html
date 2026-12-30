@@ -351,6 +351,8 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .trend-dot.good { fill: var(--gold); }
 .trend-dot.on { stroke: var(--ink); }
 .trend-key { display: flex; align-items: center; gap: 6px; }
+summary.trend-key { cursor: pointer; list-style: none; text-decoration: underline dotted; text-underline-offset: 3px; }
+summary.trend-key::-webkit-details-marker { display: none; }
 .trend-key i { width: 10px; height: 10px; border-radius: 50%; background: var(--gold); flex: none; }
 .trend-hit { fill: transparent; cursor: pointer; outline: none; }
 .fp-num small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
@@ -1389,6 +1391,12 @@ function subscribeStore() {
     if (snap.metadata.fromCache && snap.empty) return;
     const chk = snap.docs.find(x => x.id === "dealcheck"), at = chk && chk.data() && parseDay(String(chk.data().at || "").slice(0, 10));
     if (at && String(at) !== String(state.dealCheck)) { state.dealCheck = at; if (trip.id) refreshTripHead(); }
+    const bd = snap.docs.find(x => x.id === "bars"), bars = bd && bd.data() && bd.data().bars, sig = JSON.stringify(bars || {});
+    if (sig !== state.barSig) {                                  // good-deal prices, set from research and refined by the daily check
+      state.barSig = sig; state.bars = {};
+      for (const k in bars || {}) { const n = Math.round(+(bars[k] && bars[k].bar) || 0); if (n > 0) state.bars[k] = { bar: n, why: String(bars[k].why || "").slice(0, 200) }; }
+      if (trip.id) { refreshTripHead(); if (trip.tab === "guide") refreshTripBody(); }
+    }
     const d = snap.docs.find(x => x.id === "home"), code = d && d.data() && String(d.data().code || "").toUpperCase();
     if (!/^[A-Z]{3}$/.test(code || "") || code === state.home) return;
     state.home = code; saveSettings(); render();
@@ -1549,8 +1557,8 @@ function startShared(hid) {
 
 /* ---------- typical award prices (points per person, one way, long-haul flight from the US West Coast) ----------
    Reference figures gathered December 2026 from published award charts and recent reports. They are not live prices. */
-const EUROPE_AWARD = { biz: [55000, 80000], econ: [25000, 35000], program: "Atmos Rewards (Alaska)", alt: "Amex Membership Rewards",
-  how: "Business: Atmos on Condor or Aer Lingus runs about 55,000 to 70,000; Amex points moved to Air France-KLM Flying Blue start at 60,000 and drop to 45,000 in monthly promos, plus roughly $300 in fees. Busy dates cost more.",
+const EUROPE_AWARD = { biz: [70000, 85000], econ: [35000, 42500], program: "Atmos Rewards (Alaska)", alt: "Amex Membership Rewards",
+  how: "Business: the Atmos chart price from Portland is 70,000, or 85,000 as two tickets through London; Amex points moved to Air France-KLM Flying Blue start at 60,000 and drop to 45,000 in monthly promos, plus roughly $300 in fees. Busy dates cost more.",
   hop: "Connecting flights inside Europe in economy: about 7,500 Atmos points each." };
 const AWARDS = {
   japan: { biz: [60000, 75000], econ: [35000, 40000], program: "Atmos Rewards (Alaska)", alt: "",
@@ -1842,6 +1850,7 @@ function whenText(item, meta) {
   return (meta.mode === "peak" ? "Flexible in peak season: " : "Any time from ") + runText(runs) + ", " + stayText(meta);
 }
 function dealBar(item) {                 // what counts as a good deal: the typical low business price
+  const b = state.bars && state.bars[item.id]; if (b) return b.bar;
   const a = AWARDS[item.key], fp = flightPlans(item); return a ? a.biz[0] : fp ? fp[0].biz : 0;
 }
 function validPrice(d, id) {
@@ -1913,7 +1922,10 @@ function trendBlock(item) {
       dots.push(dot); svg.append(dot, hit);
     });
     kids.push(svg);
-    if (bar) kids.push(el("p", { class: "fine trend-key" }, el("i", {}), "Good deal · " + pts(bar) + " or less"));
+    if (bar) {
+      const why = state.bars && state.bars[item.id] && state.bars[item.id].why, label = "Good deal · " + pts(bar) + " or less";
+      kids.push(why ? el("details", { class: "fine" }, el("summary", { class: "trend-key" }, el("i", {}), label), el("p", { class: "fine", text: why })) : el("p", { class: "fine trend-key" }, el("i", {}), label));
+    }
   }
   kids.push(say);
   return el("section", { class: "card detail" }, kids);
@@ -2195,7 +2207,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.9";
+const BUILD = "2026-12-30.10";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
