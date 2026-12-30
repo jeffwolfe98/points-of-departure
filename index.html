@@ -1132,6 +1132,8 @@ function card(item, a) {
     if (tm && tm.alert) pills.append(el("span", { class: "pill pex", text: "Alerts on" }));
     const deal = (state.deals || []).find(x => x.trip === item.id && x.kind === "deal");
     if (deal) info.append(el("p", { class: "deal" }, el("strong", { text: "Good deal found. " }), "Open for details."));
+    const now = priceNow(item);
+    if (now) info.append(el("p", { class: "why price-now" }, el("strong", { text: pts(now.val) + " pts" }), " " + now.cabin + " · round trip each"));
   }
   const cal = el("div", { class: "dest-cal" + (state.months.length ? " has-sel" : "") });
   if (item.exp.length) {
@@ -1410,7 +1412,7 @@ function subscribeStore() {
   }, () => {});
   db.collection("prices").onSnapshot(snap => {                   // one reading a day for each watched trip
     state.prices = snap.docs.map(d => validPrice(d.data(), d.id)).filter(Boolean);
-    if (trip.id && trip.tab === "guide") refreshTripBody();
+    if (trip.id && trip.tab === "guide") refreshTripBody(); else if (state.view === "wish" && !trip.id) render();
   }, () => {});
   db.collection("xfer").onSnapshot(snap => {                     // bank points to airline points, and any bonus running now
     state.xfer = snap.docs.map(d => validXfer(d.data(), d.id)).filter(Boolean);
@@ -1585,7 +1587,7 @@ function awardBlock(item) {
 }
 
 /* ---------- flight plans to Europe: separate tickets through London, or one ticket (Alaska Atmos partner chart, priced by distance) ---------- */
-const ATMOS_EU = [[1500, 7500, 15000], [3500, 22500, 45000], [5000, 27500, 55000], [7000, 35000, 70000], [1e9, 42500, 85000]];   // up to miles: economy, business (one way, each)
+const ATMOS_EU = [[1500, 7500, 15000], [3500, 22500, 45000], [7000, 35000, 70000], [1e9, 42500, 85000]];   // up to miles: economy, business (one way, each)
 const atmosPts = (mi, biz) => ATMOS_EU.find(b => mi <= b[0])[biz ? 2 : 1];
 const airMiles = (a, b) => milesBetween({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }) / 1.3;
 const UK_KEYS = ["scotland", "england"];
@@ -1874,6 +1876,12 @@ function renderXfer() {
   box.replaceChildren(...bonusNow().map(bonusLine));
 }
 /* ---------- points price over time: one reading a day from the daily check ---------- */
+function priceNow(item) {               // the latest daily reading for a trip, as round trip for one person
+  const all = (state.prices || []).filter(x => x.trip === item.id).sort((a, b) => a.at.localeCompare(b.at)), last = all[all.length - 1];
+  if (!last) return null;
+  const biz = last.split && (!last.biz || last.split < last.biz) ? last.split : last.biz;
+  return biz ? { val: biz * 2, cabin: "business", at: last.at } : last.econ ? { val: last.econ * 2, cabin: "economy", at: last.at } : null;
+}
 function trendBlock(item) {
   const all = (state.prices || []).filter(x => x.trip === item.id).sort((a, b) => a.at.localeCompare(b.at));
   if (!all.length) return trip.meta.alert ? el("section", { class: "card detail" }, el("h4", { class: "label", text: "Points trend" }), el("p", { class: "fine", text: "The first price arrives with the next daily check." })) : null;
@@ -2183,7 +2191,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.7";
+const BUILD = "2026-12-30.8";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
