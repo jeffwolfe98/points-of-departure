@@ -319,6 +319,8 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .info-grid .pick { position: relative; border: 0; padding: 0; border-radius: 10px; overflow: hidden; background: var(--bg); aspect-ratio: 1; }
 .info-grid .pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .info-grid .pick span { position: absolute; left: 4px; bottom: 4px; background: rgba(20, 35, 28, .75); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; }
+.leg { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-left: 6px; padding: 5px 0 5px 12px; border-left: 2px dashed var(--line); font-size: 12.5px; color: var(--muted); }
+.leg a { color: var(--forest); flex: none; }
 .idea-box { display: grid; gap: 8px; margin-top: 10px; justify-items: start; }
 .idea-box .row, .idea-box .fld { width: 100%; }
 .party-add { display: flex; gap: 8px; margin-top: 10px; }
@@ -1783,9 +1785,10 @@ function validEntry(d, id) {
   return { id, kind: d.kind, title: d.title.trim().slice(0, 120), added: +d.added || 0, note: String(d.note || "").slice(0, 300), src: String(d.src || ""),
     time: /^\d\d:\d\d$/.test(d.time) ? d.time : "", day: Math.max(0, Math.min(30, parseInt(d.day) || 0)),
     type: String(d.type || "Other").slice(0, 20), date: parseDay(d.date) ? d.date : "", conf: String(d.conf || "").slice(0, 40), program: String(d.program || "").slice(0, 50),
-    points: +d.points || 0, cash: +d.cash || 0, value: +d.value || 0, amount: +d.amount || 0, done: !!d.done,
+    points: Array.isArray(d.points) ? 0 : +d.points || 0, cash: +d.cash || 0, value: +d.value || 0, amount: +d.amount || 0, done: !!d.done,
     who: String(d.who || "").slice(0, 24), by: String(d.by || "").slice(0, 24), pay: ["paid", "due", "day"].includes(d.pay) ? d.pay : (d.kind === "book" ? "paid" : "day"), due: parseDay(d.due) ? d.due : "",
-    points: (Array.isArray(d.points) ? d.points : []).map(x => String(x).trim().slice(0, 140)).filter(Boolean).slice(0, 8),
+    why: (Array.isArray(d.why) ? d.why : Array.isArray(d.points) ? d.points : []).map(x => String(x).trim().slice(0, 140)).filter(Boolean).slice(0, 8),
+    ...(typeof d.lat === "number" && typeof d.lon === "number" && Math.abs(d.lat) <= 90 && Math.abs(d.lon) <= 180 ? { lat: d.lat, lon: d.lon, at: String(d.at || "").slice(0, 80) } : {}),
     photos: (Array.isArray(d.photos) ? d.photos : []).map(String).filter(u => /^https:\/\/[^\s"'<>]+$/.test(u)).slice(0, 6) };
 }
 function tripSay(text, isError) { const s = $("trip-status"); if (!s) return; s.textContent = text || ""; s.classList.toggle("is-error", !!isError); }
@@ -2107,11 +2110,71 @@ function ideaBox(n, plans, item) {
       el("button", { class: "chip", type: "button", "aria-label": "Add " + x.t + " to this day", text: "Add", onclick: () => saveEntry({ id: newId(x.t), kind: "plan", title: x.t, note: x.n, day: n, src: "idea", added: Date.now() }).catch(() => tripSay("Couldn't save that. Try again.", true)) })))
       : el("p", { class: "fine", text: "Every idea for " + cur.city + " is already on your itinerary." }));
 }
+/* ---------- getting between stops: rough walk and drive times from the distance between two pins ---------- */
+const hasGeo = e => typeof e.lat === "number" && typeof e.lon === "number";
+function milesBetween(a, b) {            // straight line, plus 30% because streets are never straight
+  const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 3959 * 2 * Math.asin(Math.sqrt(h)) * 1.3;
+}
+const mins = m => m < 60 ? m + " min" : Math.floor(m / 60) + " hr" + (m % 60 >= 3 ? " " + Math.round(m % 60 / 5) * 5 + " min" : "");
+function legRow(a, b, tail) {
+  const mi = milesBetween(a, b); if (mi < 0.05) return null;
+  const walk = Math.max(1, Math.round(mi * 20));
+  const car = Math.max(2, Math.round(mi <= 5 ? 2 + mi * 3 : mi <= 30 ? 17 + (mi - 5) * 1.4 : 52 + (mi - 30) * 1.15));
+  const text = mi <= 0.3 ? mins(walk) + " walk" : mi <= 1.5 ? mins(walk) + " walk, or about " + mins(car) + " by car" : "About " + mins(car) + " by car";
+  const dist = mi < 10 ? (Math.round(mi * 10) / 10 || 0.1) + " mi" : Math.round(mi) + " mi";
+  return el("div", { class: "leg" }, el("span", { text: text + (tail || "") + " · " + dist }),
+    el("a", { href: "https://www.google.com/maps/dir/?api=1&origin=" + a.lat + "," + a.lon + "&destination=" + b.lat + "," + b.lon + "&travelmode=" + (mi <= 1.5 ? "walking" : "driving"), target: "_blank", rel: "noopener", text: "Directions", "aria-label": "Directions from " + a.title + " to " + b.title }));
+}
+function stayAt(n, before) {             // the hotel you wake up in (before) or sleep in on day n, going by check-in dates
+  const st = parseDay(trip.meta.start); if (!st) return null;
+  const iso = isoDay(new Date(st.getFullYear(), st.getMonth(), st.getDate() + n - 1));
+  const hs = trip.entries.filter(b => b.kind === "book" && b.type === "Hotel" && hasGeo(b) && b.date && (before ? b.date < iso : b.date <= iso));
+  const ours = hs.filter(b => !whoOf(b) || whoOf(b) === "us");
+  return (ours.length ? ours : hs).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+}
+function withLegs(stops, rowOf, n) {     // a travel line between neighbouring stops that have a pin, starting and ending at the hotel
+  const out = []; let prev = null, first = true, last = null;
+  const moves = e => hasGeo(e) && !(e.kind === "book" && (e.type === "Hotel" || e.type === "Flight"));
+  const near = (h, e) => h && milesBetween(h, e) < 60 ? h : null;
+  for (const e of stops) {
+    if (moves(e)) {
+      const from = prev || (first ? near(stayAt(n, true) || stayAt(n, false), e) : null);
+      const leg = from ? legRow(from, e, prev ? "" : " from " + from.title) : null;
+      if (leg) out.push(leg);
+      first = false; last = e;
+    }
+    out.push(rowOf(e)); prev = moves(e) ? e : null;
+  }
+  const home = last && n < trip.meta.days ? near(stayAt(n, false), last) : null, back = home ? legRow(last, home, " back to " + home.title) : null;
+  if (back) out.push(back);
+  return out;
+}
+async function lookupPlace(q) {          // OpenStreetMap's free place search
+  const res = await (await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" + encodeURIComponent(q))).json();
+  const g = res && res[0], lat = g ? +g.lat : NaN, lon = g ? +g.lon : NaN;
+  return isFinite(lat) && isFinite(lon) ? { lat, lon, at: String(g.display_name || "").split(",").slice(0, 3).join(",").trim().slice(0, 80) } : null;
+}
+const geoTried = new Set(); let geoBusy = false;
+const wantsPin = e => !hasGeo(e) && ((e.kind === "plan" && e.day > 0) || (e.kind === "book" && e.type !== "Flight" && e.date));
+async function locateStops() {           // quietly pins stops that are on a day, one at a time
+  if (geoBusy || !trip.id || !trip.loaded) return;
+  const tid = trip.id, item = tripItem(), e = trip.entries.find(x => wantsPin(x) && !geoTried.has(tid + "/" + x.id));
+  if (!e || !item) return;
+  geoBusy = true; geoTried.add(tid + "/" + e.id);
+  try {
+    const g = await lookupPlace(e.title + ", " + item.name), hg = geoOf(item), home = hg ? { lat: hg[1], lon: hg[2] } : null;
+    const cur = trip.id === tid && trip.entries.find(x => x.id === e.id);
+    if (g && cur && !hasGeo(cur) && (!home || milesBetween(home, g) < 1500)) await saveEntry({ ...cur, ...g });
+  } catch (err) { /* no pin, so no travel line */ }
+  setTimeout(() => { geoBusy = false; locateStops(); }, 1300);
+}
 /* ---------- details for one stop: a few pictures and why it is worth it ---------- */
 function titleBtn(e) {
   return el("button", { class: "title-btn", type: "button", "aria-label": "Details for " + e.title, onclick: () => openInfo(e) },
     e.photos[0] ? el("img", { src: e.photos[0], alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : null,
-    el("b", { text: e.title }), e.points.length || e.photos.length ? el("span", { class: "more", text: "Details" }) : null);
+    el("b", { text: e.title }), e.why.length || e.photos.length ? el("span", { class: "more", text: "Details" }) : null);
 }
 function infoBox() {
   let d = $("info"); if (d) return d;
@@ -2121,7 +2184,7 @@ function infoBox() {
   document.body.append(d);
   return d;
 }
-function openInfo(e) { trip.infoId = e.id; trip.infoFound = null; trip.infoEdit = !(e.points.length || e.photos.length); drawInfo(); const d = infoBox(); if (!d.open) d.showModal(); }
+function openInfo(e) { trip.infoId = e.id; trip.infoFound = null; trip.infoGeo = ""; trip.infoEdit = !(e.why.length || e.photos.length); drawInfo(); const d = infoBox(); if (!d.open) d.showModal(); }
 async function findPhotos(q) {
   trip.infoFound = "wait"; drawInfo();
   try {
@@ -2140,7 +2203,7 @@ function drawInfo() {
   if (e.photos.length) kids.push(el("div", { class: "info-photos" }, e.photos.map(u => img(u))));
   const meta = [e.kind === "book" ? e.type : "", day ? fullDay(day) : "", e.time || "", e.conf ? "Conf. " + e.conf : ""].filter(Boolean).join(" · ");
   if (meta) kids.push(el("p", { class: "fine", text: meta }));
-  if (e.points.length) kids.push(el("ul", { class: "info-points" }, e.points.map(t => el("li", { text: t }))));
+  if (e.why.length) kids.push(el("ul", { class: "info-points" }, e.why.map(t => el("li", { text: t }))));
   if (e.note) kids.push(el("p", { class: "fine", text: e.note }));
   kids.push(el("div", { class: "chips" },
     el("a", { class: "chip", href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q), target: "_blank", rel: "noopener", text: "Map" }),
@@ -2148,19 +2211,26 @@ function drawInfo() {
     el("button", { class: "chip", type: "button", "aria-expanded": String(!!trip.infoEdit), text: trip.infoEdit ? "Done editing" : "Edit details", onclick: () => { trip.infoEdit = !trip.infoEdit; drawInfo(); } })));
   if (trip.infoEdit) {
     const ta = el("textarea", { rows: "4", maxlength: "900", placeholder: "One per line, e.g.\nGlass roof for watching the northern lights\nSauna in the unit", "aria-label": "Main points" });
-    ta.value = e.points.join("\n");
+    ta.value = e.why.join("\n");
     const link = el("input", { type: "url", placeholder: "Paste a photo link (https://…)", "aria-label": "Photo link" });
     const search = el("input", { type: "text", value: q, "aria-label": "Search for free photos" });
+    const place = el("input", { type: "text", placeholder: "Address or place name", "aria-label": "Address or place name", value: "" });
     const addPhoto = u => { if (!/^https:\/\/[^\s"'<>]+$/.test(u)) return; if (e.photos.includes(u) || e.photos.length >= 6) return; changeEntry(e, { photos: [...e.photos, u] }); };
     kids.push(el("div", { class: "info-edit" },
-      fld("Main points", ta), el("button", { class: "btn-gold small", type: "button", text: "Save points", onclick: () => changeEntry(e, { points: ta.value.split("\n") }) }),
+      fld("Main points", ta), el("button", { class: "btn-gold small", type: "button", text: "Save points", onclick: () => changeEntry(e, { why: ta.value.split("\n") }) }),
       e.photos.length ? el("div", { class: "info-grid" }, e.photos.map(u => el("button", { type: "button", class: "pick", "aria-label": "Remove this photo", onclick: () => changeEntry(e, { photos: e.photos.filter(x => x !== u) }) }, img(u), el("span", { text: "Remove" })))) : null,
       el("div", { class: "party-add" }, link, el("button", { class: "chip", type: "button", text: "Add photo", onclick: () => addPhoto(link.value.trim()) })),
       el("div", { class: "party-add" }, search, el("button", { class: "chip", type: "button", text: "Find free photos", onclick: () => findPhotos(search.value.trim()) })),
       trip.infoFound === "wait" ? el("p", { class: "fine", text: "Searching Wikimedia Commons…" })
         : Array.isArray(trip.infoFound) ? (trip.infoFound.length ? el("div", { class: "info-grid" }, trip.infoFound.filter(u => !e.photos.includes(u)).map(u => el("button", { type: "button", class: "pick", "aria-label": "Add this photo", onclick: () => addPhoto(u) }, img(u), el("span", { text: "Add" }))))
           : el("p", { class: "fine", text: "No free photos found for that. Try fewer words, or paste a photo link." })) : null,
-      el("p", { class: "fine", text: "Free photos come from Wikimedia Commons. Up to 6 photos per stop." })));
+      el("p", { class: "fine", text: "Free photos come from Wikimedia Commons. Up to 6 photos per stop." }),
+      el("div", { class: "party-add" }, place, el("button", { class: "chip", type: "button", text: "Find location", onclick: async () => {
+        const v = place.value.trim(); if (!v) return; trip.infoGeo = "Searching…"; drawInfo();
+        let g = null; try { g = await lookupPlace(v); } catch (err) { g = null; }
+        trip.infoGeo = g ? "" : "Couldn't find that. Try the street address."; if (g) changeEntry(e, g); else drawInfo(); } }),
+        hasGeo(e) ? el("button", { class: "chip", type: "button", text: "Clear", "aria-label": "Clear the location", onclick: () => { const { lat, lon, at, ...rest } = e; geoTried.add(trip.id + "/" + e.id); saveEntry(rest).catch(() => tripSay("Couldn't save that change. Try again.", true)); } }) : null),
+      el("p", { class: "fine", text: trip.infoGeo || (hasGeo(e) ? "Location: " + (e.at || e.lat.toFixed(4) + ", " + e.lon.toFixed(4)) + ". Used for the travel times between stops." : "No location yet, so no travel time shows for this stop.") })));
   }
   d.replaceChildren(...kids);
 }
@@ -2200,9 +2270,10 @@ function moneyFields(pay) {             // extra form fields: who it is for, and
 function dayBookings(books, n) {         // flights, hotels and tours show on the day they happen
   const s = parseDay(trip.meta.start); if (!s) return [];
   const iso = isoDay(new Date(s.getFullYear(), s.getMonth(), s.getDate() + n - 1));
-  return books.filter(b => b.date === iso).map(b => el("div", { class: "row" }, el("span", { class: "pill p1", text: b.type }),
-    el("div", { class: "row-main" }, titleBtn(b), el("small", { text: ["Booked", b.conf ? "Conf. " + b.conf : "", trip.meta.party.length ? whoLabel(whoOf(b)) : ""].filter(Boolean).join(" · ") }))));
+  return books.filter(b => b.date === iso);
 }
+const bookRow = b => el("div", { class: "row" }, el("span", { class: "pill p1", text: b.type }),
+  el("div", { class: "row-main" }, titleBtn(b), el("small", { text: ["Booked", b.conf ? "Conf. " + b.conf : "", trip.meta.party.length ? whoLabel(whoOf(b)) : ""].filter(Boolean).join(" · ") })));
 function partyBlock() {
   const p = trip.meta.party;
   const input = el("input", { type: "text", maxlength: "24", placeholder: "e.g. The Smiths", autocomplete: "off", "aria-label": "Add another couple" });
@@ -2303,7 +2374,8 @@ function refreshTripBody() {
       removeBtn(e));
     const ideas = plans.filter(e => !e.day || e.day > trip.meta.days);
     out.push(block("Ideas", ideas.length + (ideas.length === 1 ? " idea" : " ideas") + " not on a day yet", ideas.map(row), "Add places you want to see, then move each one onto a day."));
-    for (let n = 1; n <= trip.meta.days; n++) { const blk = block(dayLabel(n, true), "", [...dayBookings(of("book"), n), ...plans.filter(e => e.day === n).map(row)], "Nothing planned yet."); blk.append(ideaBox(n, plans, item)); out.push(blk); }
+    for (let n = 1; n <= trip.meta.days; n++) { const blk = block(dayLabel(n, true), "", withLegs([...dayBookings(of("book"), n), ...plans.filter(e => e.day === n)], e => e.kind === "book" ? bookRow(e) : row(e), n), "Nothing planned yet."); blk.append(ideaBox(n, plans, item)); out.push(blk); }
+    locateStops();
   } else if (trip.tab === "book") {
     const rows = of("book").sort((a, b) => (a.date || "9").localeCompare(b.date || "9") || a.added - b.added).map(e => {
       const cpp = e.points && e.value > e.cash ? (e.value - e.cash) / e.points * 100 : 0;
