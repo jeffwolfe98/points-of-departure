@@ -320,15 +320,22 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .info-grid .pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .info-grid .pick span { position: absolute; left: 4px; bottom: 4px; background: rgba(20, 35, 28, .75); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; }
 .block.is-today { box-shadow: inset 0 0 0 2px var(--gold); scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 10px); }
-.block.is-today .block-head span { color: var(--forest); font-weight: 700; }
-.mv-pair { display: inline-flex; gap: 4px; }
-.chip.mv { padding: 5px 9px; line-height: 1; }
-.chip.mv:disabled { opacity: .35; }
-.route { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
-.route span { flex: 1 1 180px; }
-.leg { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-left: 6px; padding: 5px 0 5px 12px; border-left: 2px dashed var(--line); font-size: 12.5px; color: var(--muted); }
-.leg a { color: var(--forest); flex: none; }
-.idea-box { display: grid; gap: 8px; margin-top: 10px; justify-items: start; }
+.day-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 8px; }
+.day-title { min-width: 0; }
+.day-title h3 { font: 700 16px/1.2 var(--font-display); }
+.day-title span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.day-acts { display: flex; gap: 6px; flex: none; }
+.chip.gold { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); font-weight: 700; }
+.stop { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.stop.can-drag { touch-action: pan-y; }
+.stop.dragging { position: relative; z-index: 5; background: var(--card); border-top-color: transparent; border-radius: 12px; box-shadow: 0 8px 24px rgba(20, 35, 28, .22); padding-left: 8px; padding-right: 8px; }
+.stop.drop-before { box-shadow: inset 0 3px 0 var(--gold); }
+.stop.drop-after { box-shadow: inset 0 -3px 0 var(--gold); }
+.info-move { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.info-move select { background: var(--bg); border: 0; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+.leg { display: block; margin-left: 6px; padding: 5px 0 5px 12px; border-left: 2px dashed var(--line); font-size: 12.5px; color: var(--muted); text-decoration: none; }
+.idea-box { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); justify-items: start; }
+.idea-box select { background: var(--bg); border: 0; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
 .idea-box .row, .idea-box .fld { width: 100%; }
 .party-add { display: flex; gap: 8px; margin-top: 10px; }
 .party-add input { flex: 1 1 auto; min-width: 0; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: #fff; padding: 0 10px; font: inherit; }
@@ -1795,7 +1802,7 @@ function validEntry(d, id) {
     points: Array.isArray(d.points) ? 0 : +d.points || 0, cash: +d.cash || 0, value: +d.value || 0, amount: +d.amount || 0, done: !!d.done,
     who: String(d.who || "").slice(0, 24), by: String(d.by || "").slice(0, 24), pay: ["paid", "due", "day"].includes(d.pay) ? d.pay : (d.kind === "book" ? "paid" : "day"), due: parseDay(d.due) ? d.due : "",
     why: (Array.isArray(d.why) ? d.why : Array.isArray(d.points) ? d.points : []).map(x => String(x).trim().slice(0, 140)).filter(Boolean).slice(0, 8),
-    ...(typeof d.ord === "number" && isFinite(d.ord) ? { ord: d.ord } : {}),
+    ...(typeof d.ord === "number" && isFinite(d.ord) ? { ord: d.ord } : {}), city: String(d.city || "").trim().slice(0, 40), from: String(d.from || "").trim().slice(0, 40),
     ...(typeof d.lat === "number" && typeof d.lon === "number" && Math.abs(d.lat) <= 90 && Math.abs(d.lon) <= 180 ? { lat: d.lat, lon: d.lon, at: String(d.at || "").slice(0, 80) } : {}),
     photos: (Array.isArray(d.photos) ? d.photos : []).map(String).filter(u => /^https:\/\/[^\s"'<>]+$/.test(u)).slice(0, 6) };
 }
@@ -2101,22 +2108,25 @@ function validIdeas(d, id) {
   const items = d.items.map(x => x && typeof x.t === "string" && x.t.trim() ? { t: x.t.trim().slice(0, 80), n: String(x.n || "").trim().slice(0, 160) } : null).filter(Boolean).slice(0, 30);
   return items.length ? { id, city: d.city.trim().slice(0, 40), place: String(d.place || ""), items } : null;
 }
+function ideaBtn(n) {
+  const open = trip.ideasDay === n;
+  return el("button", { class: "chip", type: "button", "aria-expanded": String(open), "aria-pressed": String(open), text: "Ideas", onclick: () => { trip.ideasDay = open ? null : n; refreshTripBody(); } });
+}
 function ideaBox(n, plans, item) {
-  const open = trip.ideasDay === n, all = state.ideas || [];
-  const btn = el("button", { class: "chip", type: "button", "aria-expanded": String(open), text: open ? "Hide ideas" : "Ideas for this day", onclick: () => { trip.ideasDay = open ? null : n; refreshTripBody(); } });
-  if (!open) return el("div", { class: "idea-box" }, btn);
+  if (trip.ideasDay !== n) return null;
+  const all = state.ideas || [];
   const mine = all.filter(c => c.place === item.key), cities = [...mine, ...all.filter(c => c.place !== item.key)].sort((a, b) => (b.place === item.key) - (a.place === item.key) || a.city.localeCompare(b.city));
-  if (!cities.length) return el("div", { class: "idea-box" }, btn, el("p", { class: "fine", text: "No city ideas are saved yet." }));
-  const cur = cities.find(c => c.id === trip.ideasCity) || cities[0];
+  if (!cities.length) return el("div", { class: "idea-box" }, el("p", { class: "fine", text: "No ideas saved yet." }));
+  const cur = cities.find(c => c.id === trip.ideasCity) || cities.find(c => c.city === trip.dayCity) || cities[0];
   const sel = el("select", { "aria-label": "City", onchange: ev => { trip.ideasCity = ev.target.value; refreshTripBody(); } }, cities.map(c => el("option", { value: c.id, text: c.city })));
   sel.value = cur.id;
   const have = new Set(plans.map(e => norm(e.title)));
   const left = cur.items.filter(x => !have.has(norm(x.t)));
-  return el("div", { class: "idea-box" }, btn, fld("Ideas in", sel),
+  return el("div", { class: "idea-box" }, sel,
     left.length ? left.map(x => el("div", { class: "row" },
       el("div", { class: "row-main" }, el("b", { text: x.t }), x.n ? el("small", { text: x.n }) : null),
       el("button", { class: "chip", type: "button", "aria-label": "Add " + x.t + " to this day", text: "Add", onclick: () => saveEntry({ id: newId(x.t), kind: "plan", title: x.t, note: x.n, day: n, src: "idea", added: Date.now() }).catch(() => tripSay("Couldn't save that. Try again.", true)) })))
-      : el("p", { class: "fine", text: "Every idea for " + cur.city + " is already on your itinerary." }));
+      : el("p", { class: "fine", text: "All added." }));
 }
 /* ---------- getting between stops: rough walk and drive times from the distance between two pins ---------- */
 const hasGeo = e => typeof e.lat === "number" && typeof e.lon === "number";
@@ -2126,14 +2136,14 @@ function milesBetween(a, b) {            // straight line, plus 30% because stre
   return 3959 * 2 * Math.asin(Math.sqrt(h)) * 1.3;
 }
 const mins = m => m < 60 ? m + " min" : Math.floor(m / 60) + " hr" + (m % 60 >= 3 ? " " + Math.round(m % 60 / 5) * 5 + " min" : "");
-function legRow(a, b, tail) {
+function legRow(a, b, lead) {
   const mi = milesBetween(a, b); if (mi < 0.05) return null;
   const walk = Math.max(1, Math.round(mi * 20));
   const car = Math.max(2, Math.round(mi <= 5 ? 2 + mi * 3 : mi <= 30 ? 17 + (mi - 5) * 1.4 : 52 + (mi - 30) * 1.15));
-  const text = mi <= 0.3 ? mins(walk) + " walk" : mi <= 1.5 ? mins(walk) + " walk, or about " + mins(car) + " by car" : "About " + mins(car) + " by car";
+  const text = mi <= 0.5 ? mins(walk) + " walk" : mi <= 1.5 ? mins(walk) + " walk · " + mins(car) + " drive" : mins(car) + " drive";
   const dist = mi < 10 ? (Math.round(mi * 10) / 10 || 0.1) + " mi" : Math.round(mi) + " mi";
-  return el("div", { class: "leg" }, el("span", { text: text + (tail || "") + " · " + dist }),
-    el("a", { href: "https://www.google.com/maps/dir/?api=1&origin=" + a.lat + "," + a.lon + "&destination=" + b.lat + "," + b.lon + "&travelmode=" + (mi <= 1.5 ? "walking" : "driving"), target: "_blank", rel: "noopener", text: "Directions", "aria-label": "Directions from " + a.title + " to " + b.title }));
+  return el("a", { class: "leg", href: "https://www.google.com/maps/dir/?api=1&origin=" + a.lat + "," + a.lon + "&destination=" + b.lat + "," + b.lon + "&travelmode=" + (mi <= 1.5 ? "walking" : "driving"), target: "_blank", rel: "noopener",
+    "aria-label": "Directions from " + a.title + " to " + b.title, title: dist, text: (lead ? lead + " · " : "") + text });
 }
 function stayAt(n, before) {             // the hotel you wake up in (before) or sleep in on day n, going by check-in dates
   const st = parseDay(trip.meta.start); if (!st) return null;
@@ -2149,13 +2159,13 @@ function withLegs(stops, rowOf, n) {     // a travel line between neighbouring s
   for (const e of stops) {
     if (moves(e)) {
       const from = prev || (first ? near(stayAt(n, true) || stayAt(n, false), e) : null);
-      const leg = from ? legRow(from, e, prev ? "" : " from " + from.title) : null;
+      const leg = from ? legRow(from, e, prev ? "" : "From hotel") : null;
       if (leg) out.push(leg);
       first = false; last = e;
     }
     out.push(rowOf(e)); prev = moves(e) ? e : null;
   }
-  const home = last && n < trip.meta.days ? near(stayAt(n, false), last) : null, back = home ? legRow(last, home, " back to " + home.title) : null;
+  const home = last && n < trip.meta.days ? near(stayAt(n, false), last) : null, back = home ? legRow(last, home, "To hotel") : null;
   if (back) out.push(back);
   return out;
 }
@@ -2199,30 +2209,67 @@ async function undoOrder() {
     refreshTripBody();
   } catch (err) { tripSay("Couldn't undo that. Try again.", true); }
 }
-function moveStop(e, dir) {
-  const list = dayStops(e.day), i = list.findIndex(x => x.id === e.id), j = i + dir;
-  if (i < 0 || j < 0 || j >= list.length) return;
-  [list[i], list[j]] = [list[j], list[i]]; saveOrder(e.day, list, false);
-}
-function moveBtns(e, list) {
-  const i = list.findIndex(x => x.id === e.id);
-  const b = (dir, text, word) => el("button", { class: "chip mv", type: "button", text, "aria-label": "Move " + e.title + " " + word, title: "Move " + word, disabled: dir < 0 ? i === 0 : i === list.length - 1, onclick: () => moveStop(e, dir) });
-  return el("span", { class: "mv-pair" }, b(-1, "↑", "earlier"), b(1, "↓", "later"));
-}
-function routeBar(n) {
+function routeBtn(n) {                    // one pill at the top of the day; shows only when a shorter order exists
+  if (trip.undo && trip.undo.n === n) return el("button", { class: "chip", type: "button", text: "Undo", onclick: undoOrder });
   const list = dayStops(n); if (list.filter(hasGeo).length < 2) return null;
-  const fmt = mi => (mi < 10 ? Math.round(mi * 10) / 10 : Math.round(mi)) + " mi";
-  const now = routeMiles(n, list), best = shortestOrder(n), short = routeMiles(n, best), saves = now - short > 0.05;
-  return el("div", { class: "route" },
-    el("span", { text: "Travel this day: about " + fmt(now) + (saves ? ". Shortest order is " + fmt(short) + "." : ". This is the shortest order.") }),
-    saves ? el("button", { class: "chip", type: "button", text: "Use shortest route", onclick: () => saveOrder(n, best, true) }) : null,
-    trip.undo && trip.undo.n === n ? el("button", { class: "chip", type: "button", text: "Undo", onclick: undoOrder }) : null);
+  const best = shortestOrder(n);
+  return routeMiles(n, list) - routeMiles(n, best) > 0.05 ? el("button", { class: "chip gold", type: "button", text: "Optimize route", onclick: () => saveOrder(n, best, true) }) : null;
+}
+let dragNow = null;                      // press and hold a stop, then drag it up or down within its day
+document.addEventListener("touchmove", ev => { if (dragNow && dragNow.on) ev.preventDefault(); }, { passive: false });
+function holdDrag(row, e) {
+  row.addEventListener("contextmenu", ev => ev.preventDefault());
+  row.addEventListener("click", ev => { if (row.dataset.dragged) { ev.preventDefault(); ev.stopPropagation(); delete row.dataset.dragged; } }, true);
+  row.addEventListener("pointerdown", ev => {
+    if (ev.button || dragNow) return;
+    const x0 = ev.clientX, y0 = ev.clientY, st = dragNow = { on: false, idx: null };
+    const others = () => [...row.parentNode.querySelectorAll(".stop.can-drag")].filter(r => r !== row);
+    const clear = () => others().forEach(r => r.classList.remove("drop-before", "drop-after"));
+    const move = mv => {
+      if (!st.on) { if (Math.abs(mv.clientY - y0) > 8 || Math.abs(mv.clientX - x0) > 8) end(false); return; }
+      mv.preventDefault(); row.style.transform = "translateY(" + (mv.clientY - y0) + "px)";
+      const rs = others(); clear();
+      st.idx = rs.filter(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < mv.clientY; }).length;
+      if (rs[st.idx]) rs[st.idx].classList.add("drop-before"); else if (rs.length) rs[rs.length - 1].classList.add("drop-after");
+    };
+    const up = () => end(true), cancel = () => end(false);
+    function end(commit) {
+      clearTimeout(st.timer); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", cancel);
+      clear(); row.classList.remove("dragging"); row.style.transform = ""; dragNow = null;
+      if (!st.on) return;
+      row.dataset.dragged = "1"; setTimeout(() => { delete row.dataset.dragged; }, 400);
+      if (!commit || st.idx == null) return;
+      const list = dayStops(e.day), rest = list.filter(x => x.id !== e.id), me = list.find(x => x.id === e.id);
+      if (!me) return; rest.splice(st.idx, 0, me);
+      if (rest.some((x, i) => x.id !== list[i].id)) saveOrder(e.day, rest, false);
+    }
+    st.timer = setTimeout(() => { st.on = true; row.classList.add("dragging"); try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) {} }, 350);
+    window.addEventListener("pointermove", move, { passive: false }); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", cancel);
+  });
+}
+function tripCities() {                  // the city for each day, or "A → B" on a travel day; read from flights, trains and hotels
+  const st = parseDay(trip.meta.start), out = []; let at = "";
+  const rank = e => e.kind === "plan" ? 1 : e.type === "Hotel" ? 2 : 0;
+  for (let n = 1; n <= trip.meta.days; n++) {
+    const iso = st ? isoDay(new Date(st.getFullYear(), st.getMonth(), st.getDate() + n - 1)) : "";
+    const items = trip.entries.filter(e => (e.kind === "book" && iso && e.date === iso) || (e.kind === "plan" && e.day === n)).sort((a, b) => rank(a) - rank(b));
+    const seq = at ? [at] : [], booked = items.some(e => e.kind === "book" && (e.city || e.type === "Flight"));
+    for (const e of items) {
+      if (e.kind === "plan" && (at || booked)) continue;
+      const m = !e.city && e.type === "Flight" ? e.title.match(/\b([A-Z]{3}) (?:to|→|-|–) ([A-Z]{3})\b/) : null;
+      for (const c of m ? [m[1], m[2]] : [e.from, e.city]) if (c && seq[seq.length - 1] !== c) seq.push(c);
+    }
+    at = seq.length ? seq[seq.length - 1] : at;
+    out[n] = seq.length > 1 && seq[0] !== at ? seq[0] + " → " + at : at;
+  }
+  return out;
 }
 async function lookupPlace(q, near) {    // OpenStreetMap's free place search; with "near", only looks around that pin
   const box = near ? "&bounded=1&viewbox=" + [near.lon - 0.6, near.lat + 0.3, near.lon + 0.6, near.lat - 0.3].map(x => x.toFixed(3)).join(",") : "";
-  const res = await (await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1" + box + "&q=" + encodeURIComponent(q))).json();
+  const res = await (await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1" + box + "&q=" + encodeURIComponent(q))).json();
   const g = res && res[0], lat = g ? +g.lat : NaN, lon = g ? +g.lon : NaN;
-  return isFinite(lat) && isFinite(lon) ? { lat, lon, at: String(g.display_name || "").split(",").slice(0, 3).join(",").trim().slice(0, 80) } : null;
+  const ad = (g && g.address) || {}, city = String(ad.city || ad.town || ad.village || ad.municipality || "").slice(0, 40);
+  return isFinite(lat) && isFinite(lon) ? { lat, lon, ...(city ? { city } : {}), at: String(g.display_name || "").split(",").slice(0, 3).join(",").trim().slice(0, 80) } : null;
 }
 const geoTried = new Set(); let geoBusy = false;
 const wantsPin = e => !hasGeo(e) && ((e.kind === "plan" && e.day > 0) || (e.kind === "book" && e.type !== "Flight" && e.date));
@@ -2243,8 +2290,8 @@ async function locateStops() {           // quietly pins stops that are on a day
 /* ---------- details for one stop: a few pictures and why it is worth it ---------- */
 function titleBtn(e) {
   return el("button", { class: "title-btn", type: "button", "aria-label": "Details for " + e.title, onclick: () => openInfo(e) },
-    e.photos[0] ? el("img", { src: e.photos[0], alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : null,
-    el("b", { text: e.title }), e.why.length || e.photos.length ? el("span", { class: "more", text: "Details" }) : null);
+    e.photos[0] ? el("img", { src: e.photos[0], alt: "", loading: "lazy", referrerpolicy: "no-referrer", draggable: "false" }) : null,
+    el("b", { text: e.title }));
 }
 function infoBox() {
   let d = $("info"); if (d) return d;
@@ -2254,7 +2301,7 @@ function infoBox() {
   document.body.append(d);
   return d;
 }
-function openInfo(e) { trip.infoId = e.id; trip.infoFound = null; trip.infoGeo = ""; trip.infoEdit = !(e.why.length || e.photos.length); drawInfo(); const d = infoBox(); if (!d.open) d.showModal(); }
+function openInfo(e) { trip.infoId = e.id; trip.infoFound = null; trip.infoGeo = ""; trip.infoEdit = false; drawInfo(); const d = infoBox(); if (!d.open) d.showModal(); }
 async function findPhotos(q) {
   trip.infoFound = "wait"; drawInfo();
   try {
@@ -2275,10 +2322,14 @@ function drawInfo() {
   if (meta) kids.push(el("p", { class: "fine", text: meta }));
   if (e.why.length) kids.push(el("ul", { class: "info-points" }, e.why.map(t => el("li", { text: t }))));
   if (e.note) kids.push(el("p", { class: "fine", text: e.note }));
+  if (e.kind === "plan") kids.push(el("div", { class: "info-move" },
+    daySelect(null, e.day, ev => changeEntry(e, { day: +ev.target.value })),
+    trip.meta.party.length ? whoSelect(null, whoOf(e), ev => changeEntry(e, { who: ev.target.value })) : null));
   kids.push(el("div", { class: "chips" },
     el("a", { class: "chip", href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q), target: "_blank", rel: "noopener", text: "Map" }),
     el("a", { class: "chip", href: "https://www.google.com/search?tbm=isch&q=" + encodeURIComponent(q), target: "_blank", rel: "noopener", text: "More photos" }),
-    el("button", { class: "chip", type: "button", "aria-expanded": String(!!trip.infoEdit), text: trip.infoEdit ? "Done editing" : "Edit details", onclick: () => { trip.infoEdit = !trip.infoEdit; drawInfo(); } })));
+    el("button", { class: "chip", type: "button", "aria-expanded": String(!!trip.infoEdit), text: trip.infoEdit ? "Done" : "Edit", onclick: () => { trip.infoEdit = !trip.infoEdit; drawInfo(); } }),
+    e.kind === "plan" ? el("button", { class: "chip", type: "button", text: "Remove", onclick: () => { d.close(); deleteEntry(e); } }) : null));
   if (trip.infoEdit) {
     const ta = el("textarea", { rows: "4", maxlength: "900", placeholder: "One per line, e.g.\nGlass roof for watching the northern lights\nSauna in the unit", "aria-label": "Main points" });
     ta.value = e.why.join("\n");
@@ -2342,8 +2393,7 @@ function dayBookings(books, n) {         // flights, hotels and tours show on th
   const iso = isoDay(new Date(s.getFullYear(), s.getMonth(), s.getDate() + n - 1));
   return books.filter(b => b.date === iso);
 }
-const bookRow = b => el("div", { class: "row" }, el("span", { class: "pill p1", text: b.type }),
-  el("div", { class: "row-main" }, titleBtn(b), el("small", { text: ["Booked", b.conf ? "Conf. " + b.conf : "", trip.meta.party.length ? whoLabel(whoOf(b)) : ""].filter(Boolean).join(" · ") })));
+const bookRow = b => el("div", { class: "row stop" }, el("span", { class: "pill p1", text: b.type }), el("div", { class: "row-main" }, titleBtn(b)));
 function partyBlock() {
   const p = trip.meta.party;
   const input = el("input", { type: "text", maxlength: "24", placeholder: "e.g. The Smiths", autocomplete: "off", "aria-label": "Add another couple" });
@@ -2435,18 +2485,26 @@ function refreshTripBody() {
   const item = tripItem(), out = [];
   if (trip.tab === "plan") {
     const plans = of("plan").sort(byOrder);
-    const row = (e, list) => el("div", { class: "row" },
-      e.time ? el("span", { class: "row-time", text: e.time }) : null,
-      el("div", { class: "row-main" }, titleBtn(e), e.note ? el("small", { text: e.note }) : null, e.src === "claude" ? el("small", { text: "Suggested by Claude" }) : null),
-      daySelect(null, e.day, ev => changeEntry(e, { day: +ev.target.value })),
-      trip.meta.party.length ? whoSelect(null, whoOf(e), ev => changeEntry(e, { who: ev.target.value })) : null,
-      el("a", { href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.title + " " + item.name), target: "_blank", rel: "noopener", text: "Map" }),
-      list && list.length > 1 ? moveBtns(e, list) : null,
-      removeBtn(e));
+    const row = (e, drag) => {
+      const r = el("div", { class: "row stop" + (drag ? " can-drag" : ""), "data-stop": e.id }, e.time ? el("span", { class: "row-time", text: e.time }) : null, el("div", { class: "row-main" }, titleBtn(e)));
+      if (drag) holdDrag(r, e);
+      return r;
+    };
     const ideas = plans.filter(e => !e.day || e.day > trip.meta.days);
-    out.push(block("Ideas", ideas.length + (ideas.length === 1 ? " idea" : " ideas") + " not on a day yet", ideas.map(e => row(e)), "Add places you want to see, then move each one onto a day."));
-    const st0 = parseDay(trip.meta.start), todayN = st0 ? Math.round((new Date().setHours(0, 0, 0, 0) - st0) / 864e5) + 1 : 0;
-    for (let n = 1; n <= trip.meta.days; n++) { const mine = plans.filter(e => e.day === n), blk = block(dayLabel(n, true), n === todayN ? "Today" : "", withLegs([...dayBookings(of("book"), n), ...mine], e => e.kind === "book" ? bookRow(e) : row(e, mine), n), "Nothing planned yet."); const rb = routeBar(n); if (rb) blk.append(rb); blk.append(ideaBox(n, plans, item)); if (n === todayN) { blk.id = "day-today"; blk.classList.add("is-today"); } out.push(blk); }
+    if (ideas.length) out.push(block("Ideas", "", ideas.map(e => row(e)), ""));
+    const st0 = parseDay(trip.meta.start), todayN = st0 ? Math.round((new Date().setHours(0, 0, 0, 0) - st0) / 864e5) + 1 : 0, cities = tripCities();
+    for (let n = 1; n <= trip.meta.days; n++) {
+      const mine = plans.filter(e => e.day === n), rows = withLegs([...dayBookings(of("book"), n), ...mine], e => e.kind === "book" ? bookRow(e) : row(e, mine.length > 1), n);
+      const d = st0 ? new Date(st0.getFullYear(), st0.getMonth(), st0.getDate() + n - 1) : null;
+      if (trip.ideasDay === n) trip.dayCity = (cities[n] || "").split(" → ").pop();
+      const blk = el("section", { class: "block day" + (n === todayN ? " is-today" : "") },
+        el("div", { class: "day-head" },
+          el("div", { class: "day-title" }, el("h3", { text: (n === todayN ? "Today · " : "") + (d ? fmtDate(d, { weekday: "short", month: "short", day: "numeric" }) : "Day " + n) }), cities[n] ? el("span", { text: cities[n] }) : null),
+          el("div", { class: "day-acts" }, routeBtn(n), ideaBtn(n))),
+        rows, ideaBox(n, plans, item));
+      if (n === todayN) blk.id = "day-today";
+      out.push(blk);
+    }
     locateStops();
   } else if (trip.tab === "book") {
     const rows = of("book").sort((a, b) => (a.date || "9").localeCompare(b.date || "9") || a.added - b.added).map(e => {
