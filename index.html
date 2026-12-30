@@ -337,6 +337,22 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .fp .pill { display: inline-block; vertical-align: middle; padding: 3px 8px; }
 .fp-pts { font: 700 18px/1 var(--font-display); }
 .fp-num { flex: none; text-align: right; }
+.bonus { display: flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 600; padding-top: 8px; }
+.bonus .pill { align-self: center; }
+#xfer-note:not(:empty) { background: var(--card); border-radius: 18px; padding: 8px 16px 14px; margin-bottom: 12px; }
+.trend-now { display: flex; align-items: baseline; gap: 8px; }
+.trend-now b { font: 700 28px/1 var(--font-display); }
+.trend-now small { color: var(--muted); font-size: 13px; }
+.trend { width: 100%; height: auto; display: block; overflow: visible; }
+.trend-line { fill: none; stroke: var(--forest); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend-bar { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; }
+.trend-t { font: 500 10px/1 var(--font-body, inherit); fill: var(--muted); }
+.trend-dot { fill: var(--forest); stroke: var(--card); stroke-width: 2; }
+.trend-dot.good { fill: var(--gold); }
+.trend-dot.on { stroke: var(--ink); }
+.trend-key { display: flex; align-items: center; gap: 6px; }
+.trend-key i { width: 10px; height: 10px; border-radius: 50%; background: var(--gold); flex: none; }
+.trend-hit { fill: transparent; cursor: pointer; outline: none; }
 .fp-num small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .warn { color: #9a5b12 !important; font-weight: 600; }
 .fp-legs { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
@@ -1146,6 +1162,7 @@ function guideDetails(item) {
   if (deals.length) out.push(sect("Award prices found", ...deals.map(dealLine)));
   const flights = flightBlock(item), award = flights ? null : awardBlock(item);
   if (flights) out.push(flights);
+  const trend = trendBlock(item); if (trend) out.push(trend);
   if (award) out.push(el("section", { class: "card detail" }, award));
   return out;
 }
@@ -1391,6 +1408,14 @@ function subscribeStore() {
     state.inbox = snap.docs.map(d => validSuggestion(d.data(), d.id)).filter(Boolean);
     renderReview();
   }, () => {});
+  db.collection("prices").onSnapshot(snap => {                   // one reading a day for each watched trip
+    state.prices = snap.docs.map(d => validPrice(d.data(), d.id)).filter(Boolean);
+    if (trip.id && trip.tab === "guide") refreshTripBody();
+  }, () => {});
+  db.collection("xfer").onSnapshot(snap => {                     // bank points to airline points, and any bonus running now
+    state.xfer = snap.docs.map(d => validXfer(d.data(), d.id)).filter(Boolean);
+    renderXfer(); if (trip.id && trip.tab === "guide") refreshTripBody();
+  }, () => {});
   db.collection("deals").onSnapshot(snap => {
     state.deals = snap.docs.map(d => validDeal(d.data(), d.id)).filter(Boolean);
     if (state.view === "wish" && !trip.id) render();
@@ -1570,10 +1595,10 @@ function flightPlans(item) {
   const to = g[0] || item.name, from = state.home, long = airMiles(home, hub), hop = airMiles(hub, [g[1], g[2]]);
   const hopAir = item.key === "finland" ? "Finnair" : item.key === "spain" ? "Iberia" : "British Airways";
   const leg = (route, air, cabin, mi) => ({ route, air, cabin, biz: atmosPts(mi, cabin === "Business"), econ: atmosPts(mi, false) });
-  if (hop < 80) return [{ id: "nonstop", name: "Nonstop", route: from + " → LHR", legs: [leg(from + " → LHR", "British Airways", "Business", long)], biz: atmosPts(long, true), econ: atmosPts(long, false), bags: false, uk: true }];
+  if (hop < 80) return [{ id: "nonstop", hopMi: 0, name: "Nonstop", route: from + " → LHR", legs: [leg(from + " → LHR", "British Airways", "Business", long)], biz: atmosPts(long, true), econ: atmosPts(long, false), bags: false, uk: true }];
   const a = leg(from + " → LHR", "British Airways", "Business", long), b = leg("LHR → " + to, hopAir, "Economy", hop);
-  const split = { id: "split", name: "Split tickets", route: from + " → LHR · LHR → " + to, legs: [a, b], biz: a.biz + b.biz, econ: a.econ + b.econ, bags: true, uk: true };
-  const one = { id: "one", name: "One ticket", route: from + " → " + to + " via London", legs: [leg(from + " → " + to, "British Airways" + (hopAir === "British Airways" ? "" : " + " + hopAir), "Business", long + hop)], biz: atmosPts(long + hop, true), econ: atmosPts(long + hop, false), bags: false, uk: UK_KEYS.includes(item.key) };
+  const split = { id: "split", hopMi: hop, name: "Split tickets", route: from + " → LHR · LHR → " + to, legs: [a, b], biz: a.biz + b.biz, econ: a.econ + b.econ, bags: true, uk: true };
+  const one = { id: "one", hopMi: hop, name: "One ticket", route: from + " → " + to + " via London", legs: [leg(from + " → " + to, "British Airways" + (hopAir === "British Airways" ? "" : " + " + hopAir), "Business", long + hop)], biz: atmosPts(long + hop, true), econ: atmosPts(long + hop, false), bags: false, uk: UK_KEYS.includes(item.key) };
   return [split, one].sort((x, y) => x.biz - y.biz);
 }
 function sheet(kids) {                    // a small pop-up for detail that does not belong on the page
@@ -1595,8 +1620,17 @@ function openPlan(p, cheapest) {
       el("div", { class: "arow" }, el("span", { text: "Business, round trip for " + TRAVELERS }), el("b", { text: pts(need) })),
       el("div", { class: "arow" }, el("span", { text: "Economy, round trip, each" }), el("b", { text: pts(p.econ * 2) })),
       state.walletReady ? el("div", { class: "arow" }, el("span", { text: "Your Alaska Atmos points" }), el("b", { class: have >= need ? "" : "warn", text: pts(have) })) : null),
+    payWith(p),
     el("ul", { class: "info-points fp-warn" }, warn.map(t => el("li", { text: t }))),
     el("p", { class: "fine", text: "Alaska Atmos points on oneworld airlines. Estimated from Alaska's distance chart, not a live price." })]);
+}
+function payWith(p) {                    // the other way to pay: move Amex and Capital One points to British Airways
+  if (!state.walletReady) return null;
+  const pool = aviosPool(), hop = p.hopMi == null ? 0 : aviosHop(p.hopMi), need = AVIOS_LONG.map(v => (v + hop) * 2 * TRAVELERS), bonus = pool.boosted > pool.plain;
+  return el("div", { class: "fp-legs" },
+    el("div", { class: "arow" }, el("span", { text: "Or British Airways Avios, for " + TRAVELERS }), el("b", { text: pts(need[0]) + " – " + pts(need[1]) })),
+    el("div", { class: "arow" }, el("span", { text: "Amex + Capital One" + (bonus ? " with bonus" : "") }), el("b", { class: pool.boosted >= need[0] ? "" : "warn", text: pts(pool.boosted) })),
+    el("p", { class: "fine", text: "Amex and Capital One move to British Airways, not Alaska. Avios figures are estimates and carry higher fees." }));
 }
 function flightBlock(item) {
   const plans = flightPlans(item); if (!plans) return null;
@@ -1605,7 +1639,8 @@ function flightBlock(item) {
       el("div", { class: "row-main" }, el("b", { text: p.name }), i === 0 && plans.length > 1 ? el("span", { class: "pill p2", text: "Fewest points" }) : null,
         el("small", { text: p.route }), el("small", { text: p.legs.map(l => l.air).filter((x, k, arr) => arr.indexOf(x) === k).join(" · ") + " · oneworld" }),
         p.bags ? el("small", { class: "warn", text: "⚠ Collect bags in London" }) : null),
-      el("div", { class: "fp-num" }, el("b", { class: "fp-pts", text: pts(p.biz * 2) }), el("small", { text: pts(p.biz * 2 * TRAVELERS) + " for " + TRAVELERS })))));
+      el("div", { class: "fp-num" }, el("b", { class: "fp-pts", text: pts(p.biz * 2) }), el("small", { text: pts(p.biz * 2 * TRAVELERS) + " for " + TRAVELERS })))),
+    bonusNow().map(bonusLine));
 }
 /* ---------- before you go: entry paperwork that is easy to forget ---------- */
 const ENTRY = {
@@ -1805,6 +1840,72 @@ function whenText(item, meta) {
 }
 function dealBar(item) {                 // what counts as a good deal: the typical low business price
   const a = AWARDS[item.key], fp = flightPlans(item); return a ? a.biz[0] : fp ? fp[0].biz : 0;
+}
+function validPrice(d, id) {
+  if (!d || typeof d.trip !== "string" || !parseDay(d.at)) return null;
+  const n = v => Math.max(0, Math.round(+v || 0));
+  return { id, trip: d.trip, at: d.at, biz: n(d.biz), econ: n(d.econ), split: n(d.split), avios: n(d.avios), fee: n(d.fee) };
+}
+function validXfer(d, id) {
+  if (!d || typeof d.from !== "string" || !(+d.rate >= 1)) return null;
+  return { id, from: d.from.slice(0, 40), to: String(d.to || "British Airways Avios").slice(0, 40), rate: Math.min(3, +d.rate), ends: parseDay(d.ends) ? d.ends : "", found: parseDay(d.found) ? d.found : "" };
+}
+/* ---------- bank points that can become British Airways Avios (they cannot become Alaska points) ---------- */
+const AVIOS_FROM = ["Amex Membership Rewards", "Capital One Miles"], AVIOS_LONG = [85000, 110000];   // business, one way, US west coast to London (estimate)
+const aviosHop = mi => mi < 80 ? 0 : mi <= 650 ? 10000 : mi <= 1150 ? 13000 : mi <= 2000 ? 16000 : 20000;
+function xferRate(name) {                // 1 = plain one-for-one; more while a bonus runs
+  const x = (state.xfer || []).find(v => norm(v.from) === norm(name) && (!v.ends || v.ends >= isoDay(new Date())));
+  return x ? x.rate : 1;
+}
+function aviosPool() {
+  let plain = 0, boosted = 0;
+  for (const name of AVIOS_FROM) { const w = state.wallet.find(x => norm(x.name) === norm(name)), b = w ? w.balance : 0; plain += b; boosted += Math.floor(b * xferRate(name)); }
+  return { plain, boosted };
+}
+function bonusNow() { return (state.xfer || []).filter(x => x.rate >= 1.2 && (!x.ends || x.ends >= isoDay(new Date()))).sort((a, b) => b.rate - a.rate); }
+function bonusLine(x) {
+  const pct = Math.round((x.rate - 1) * 100), end = x.ends ? " · until " + fmtDate(parseDay(x.ends), { month: "short", day: "numeric" }) : "";
+  return el("div", { class: "bonus" }, el("span", { class: "pill " + (x.rate >= 1.5 ? "p3" : "p2"), text: x.rate >= 1.5 ? "Great" : "Good" }),
+    el("span", { text: x.from.replace(/ (Membership Rewards|Miles)$/, "") + " → British Airways +" + pct + "%" + end }));
+}
+function renderXfer() {
+  const list = $("wallet-list"); if (!list) return;
+  let box = $("xfer-note"); if (!box) { box = el("div", { id: "xfer-note" }); list.before(box); }
+  box.replaceChildren(...bonusNow().map(bonusLine));
+}
+/* ---------- points price over time: one reading a day from the daily check ---------- */
+function trendBlock(item) {
+  const all = (state.prices || []).filter(x => x.trip === item.id).sort((a, b) => a.at.localeCompare(b.at));
+  if (!all.length) return trip.meta.alert ? el("section", { class: "card detail" }, el("h4", { class: "label", text: "Points trend" }), el("p", { class: "fine", text: "The first price arrives with the next daily check." })) : null;
+  const useBiz = all.some(x => x.biz || x.split), val = x => 2 * (useBiz ? (x.split && (!x.biz || x.split < x.biz) ? x.split : x.biz) : x.econ);
+  const rows = all.filter(x => val(x) > 0).slice(-90), last = rows[rows.length - 1], day = x => fmtDate(parseDay(x.at), { month: "short", day: "numeric" });
+  const head = el("div", { class: "est-head" }, el("h4", { class: "label", text: "Points trend" }), el("span", { class: "fine", text: (useBiz ? "Business" : "Economy") + " · round trip each" }));
+  if (!rows.length) return el("section", { class: "card detail" }, head, el("p", { class: "fine", text: "No seats found yet." }));
+  const lo = rows.reduce((a, b) => val(b) < val(a) ? b : a), hi = rows.reduce((a, b) => val(b) > val(a) ? b : a), bar = useBiz ? dealBar(item) * 2 : 0;
+  const now = el("div", { class: "trend-now" }, el("b", { text: pts(val(last)) }), el("small", { text: day(last) }));
+  const say = el("p", { class: "fine", "aria-live": "polite", text: rows.length > 1 ? "Low " + pts(val(lo)) + " " + day(lo) + " · High " + pts(val(hi)) + " " + day(hi) : "Checked daily. The graph builds from here." });
+  const kids = [head, now];
+  if (rows.length > 1) {
+    const W = 320, H = 130, L = 8, R = 8, T = 14, B = 20, vals = rows.map(val).concat(bar ? [bar] : []), mn = Math.min(...vals), mx = Math.max(...vals), pad = (mx - mn || mx * 0.1) * 0.15;
+    const t0 = parseDay(rows[0].at).getTime(), t1 = parseDay(last.at).getTime() || t0 + 1;
+    const X = r => L + (W - L - R) * (t1 === t0 ? 0.5 : (parseDay(r.at).getTime() - t0) / (t1 - t0)), Y = v => T + (H - T - B) * (1 - (v - (mn - pad)) / ((mx + pad) - (mn - pad)));
+    const ns = "http://www.w3.org/2000/svg", sv = (tag, at, text) => { const n = document.createElementNS(ns, tag); for (const k in at) n.setAttribute(k, at[k]); if (text) n.textContent = text; return n; };
+    const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, class: "trend", role: "img", "aria-label": (useBiz ? "Business" : "Economy") + " points price by day. Now " + pts(val(last)) + ". Low " + pts(val(lo)) + " on " + day(lo) + ". High " + pts(val(hi)) + " on " + day(hi) + "." });
+    if (bar) { svg.append(sv("line", { x1: L, x2: W - R, y1: Y(bar), y2: Y(bar), class: "trend-bar" })); }
+    svg.append(sv("path", { d: rows.map((r, i) => (i ? "L" : "M") + X(r).toFixed(1) + " " + Y(val(r)).toFixed(1)).join(" "), class: "trend-line" }));
+    svg.append(sv("text", { x: L, y: H - 4, class: "trend-t" }, day(rows[0])), sv("text", { x: W - R, y: H - 4, "text-anchor": "end", class: "trend-t" }, day(last)));
+    const base = say.textContent, dots = [];
+    rows.forEach(r => {
+      const dot = sv("circle", { cx: X(r), cy: Y(val(r)), r: rows.length > 30 ? 2.5 : 4, class: "trend-dot" + (bar && val(r) <= bar ? " good" : "") }), hit = sv("circle", { cx: X(r), cy: Y(val(r)), r: 14, class: "trend-hit", tabindex: "0", role: "button", "aria-label": day(r) + ", " + pts(val(r)) + " points" });
+      const show = () => { dots.forEach(d => d.classList.remove("on")); dot.classList.add("on"); say.textContent = day(r) + " · " + pts(val(r)) + (bar && val(r) <= bar ? " · good deal" : ""); };
+      hit.addEventListener("pointerenter", show); hit.addEventListener("click", show); hit.addEventListener("focus", show); hit.addEventListener("pointerleave", () => { dot.classList.remove("on"); say.textContent = base; });
+      dots.push(dot); svg.append(dot, hit);
+    });
+    kids.push(svg);
+    if (bar) kids.push(el("p", { class: "fine trend-key" }, el("i", {}), "Good deal · " + pts(bar) + " or less"));
+  }
+  kids.push(say);
+  return el("section", { class: "card detail" }, kids);
 }
 function validDeal(d, id) {
   if (!d || typeof d.text !== "string" || !d.text.trim() || typeof d.trip !== "string") return null;
@@ -2082,7 +2183,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.5";
+const BUILD = "2026-12-30.6";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
