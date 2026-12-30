@@ -328,6 +328,14 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .day-title span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
 .day-acts { display: flex; gap: 6px; flex: none; }
 .chip.gold { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); font-weight: 700; }
+.fp { display: flex; gap: 10px; align-items: center; width: 100%; background: none; border: 0; border-top: 1px solid var(--line); padding: 10px 0 2px; text-align: left; color: inherit; font: inherit; }
+.fp .row-main b { margin-right: 8px; }
+.fp .pill { display: inline-block; vertical-align: middle; padding: 3px 8px; }
+.fp-pts { font: 700 18px/1 var(--font-display); flex: none; }
+.warn { color: #9a5b12 !important; font-weight: 600; }
+.fp-legs { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.fp-legs .arow { display: flex; justify-content: space-between; gap: 10px; }
+.fp-legs .arow b { white-space: nowrap; }
 .tick { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); background: none; padding: 0; font: 700 13px/1 var(--font-display); color: var(--gold-ink); }
 .stop.is-done .tick { background: var(--gold); border-color: var(--gold); }
 .stop.is-done .title-btn b, .stop.is-done .row-time { color: var(--muted); font-weight: 500; }
@@ -1130,7 +1138,8 @@ function guideDetails(item) {
   }
   const deals = (state.deals || []).filter(x => x.trip === item.id).sort((a, b) => (a.kind === "deal" ? 0 : 1) - (b.kind === "deal" ? 0 : 1));
   if (deals.length) out.push(sect("Award prices found", ...deals.map(dealLine)));
-  const award = awardBlock(item);
+  const flights = flightBlock(item), award = flights ? null : awardBlock(item);
+  if (flights) out.push(flights);
   if (award) out.push(el("section", { class: "card detail" }, award));
   return out;
 }
@@ -1543,6 +1552,76 @@ function awardBlock(item) {
   return box;
 }
 
+/* ---------- flight plans to Europe: separate tickets through London, or one ticket (Alaska Atmos partner chart, priced by distance) ---------- */
+const ATMOS_EU = [[1500, 7500, 15000], [3500, 22500, 45000], [5000, 27500, 55000], [7000, 35000, 70000], [1e9, 42500, 85000]];   // up to miles: economy, business (one way, each)
+const atmosPts = (mi, biz) => ATMOS_EU.find(b => mi <= b[0])[biz ? 2 : 1];
+const airMiles = (a, b) => milesBetween({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }) / 1.3;
+const UK_KEYS = ["scotland", "england"];
+function flightPlans(item) {
+  const g = geoOf(item), home = AIRPORTS[state.home], hub = AIRPORTS.LHR;
+  if (!g || !home || !hub || item.key === "iceland" || !(g[1] > 35 && g[1] < 72 && g[2] > -11 && g[2] < 42)) return null;
+  const to = g[0] || item.name, from = state.home, long = airMiles(home, hub), hop = airMiles(hub, [g[1], g[2]]);
+  const hopAir = item.key === "finland" ? "Finnair" : item.key === "spain" ? "Iberia" : "British Airways";
+  const leg = (route, air, cabin, mi) => ({ route, air, cabin, biz: atmosPts(mi, cabin === "Business"), econ: atmosPts(mi, false) });
+  if (hop < 80) return [{ id: "nonstop", name: "Nonstop", route: from + " → LHR", legs: [leg(from + " → LHR", "British Airways", "Business", long)], biz: atmosPts(long, true), econ: atmosPts(long, false), bags: false, uk: true }];
+  const a = leg(from + " → LHR", "British Airways", "Business", long), b = leg("LHR → " + to, hopAir, "Economy", hop);
+  const split = { id: "split", name: "Split tickets", route: from + " → LHR · LHR → " + to, legs: [a, b], biz: a.biz + b.biz, econ: a.econ + b.econ, bags: true, uk: true };
+  const one = { id: "one", name: "One ticket", route: from + " → " + to + " via London", legs: [leg(from + " → " + to, "British Airways" + (hopAir === "British Airways" ? "" : " + " + hopAir), "Business", long + hop)], biz: atmosPts(long + hop, true), econ: atmosPts(long + hop, false), bags: false, uk: UK_KEYS.includes(item.key) };
+  return [split, one].sort((x, y) => x.biz - y.biz);
+}
+function sheet(kids) {                    // a small pop-up for detail that does not belong on the page
+  let d = $("sheet");
+  if (!d) { d = el("dialog", { id: "sheet", class: "info" }); d.addEventListener("click", ev => { if (ev.target === d) d.close(); }); document.body.append(d); }
+  d.replaceChildren(el("div", { class: "info-head" }, kids[0], el("button", { class: "remove", type: "button", "aria-label": "Close", text: "×", onclick: () => d.close() })), ...kids.slice(1).filter(Boolean));
+  if (!d.open) d.showModal();
+}
+function openPlan(p, cheapest) {
+  const w = state.wallet.find(x => norm(x.name) === norm("Atmos Rewards (Alaska)")), have = w ? w.balance : 0, need = p.biz * 2 * TRAVELERS;
+  const warn = [];
+  if (p.bags) warn.push("Collect your bags in London, go through the UK border, then check in again.", "Leave 3 hours or more. A missed second flight is not covered.");
+  if (p.uk) warn.push("UK ETA needed: £20 each, before you fly.");
+  warn.push("British Airways adds high fees to points tickets.");
+  sheet([el("h3", { text: p.name }),
+    el("div", { class: "fp-legs" }, p.legs.map(l => el("div", { class: "arow" }, el("span", { text: l.route + " · " + l.air + (p.legs.length > 1 ? " · " + l.cabin : "") }), el("b", { text: pts(l.biz) })))),
+    el("div", { class: "fp-legs" },
+      el("div", { class: "arow" }, el("span", { text: "Business, one way, each" }), el("b", { text: pts(p.biz) })),
+      el("div", { class: "arow" }, el("span", { text: "Business, round trip for " + TRAVELERS }), el("b", { text: pts(need) })),
+      el("div", { class: "arow" }, el("span", { text: "Economy, round trip for " + TRAVELERS }), el("b", { text: pts(p.econ * 2 * TRAVELERS) })),
+      state.walletReady ? el("div", { class: "arow" }, el("span", { text: "Your Alaska Atmos points" }), el("b", { class: have >= need ? "" : "warn", text: pts(have) })) : null),
+    el("ul", { class: "info-points fp-warn" }, warn.map(t => el("li", { text: t }))),
+    el("p", { class: "fine", text: "Alaska Atmos points on oneworld airlines. Estimated from Alaska's distance chart, not a live price." })]);
+}
+function flightBlock(item) {
+  const plans = flightPlans(item); if (!plans) return null;
+  return el("section", { class: "card detail" }, el("div", { class: "est-head" }, el("h4", { class: "label", text: "Flights" }), el("span", { class: "fine", text: "Business · one way each" })),
+    plans.map((p, i) => el("button", { class: "fp", type: "button", "aria-label": p.name + ", " + pts(p.biz) + " points. Details", onclick: () => openPlan(p, i === 0) },
+      el("div", { class: "row-main" }, el("b", { text: p.name }), i === 0 && plans.length > 1 ? el("span", { class: "pill p2", text: "Fewest points" }) : null,
+        el("small", { text: p.route }), el("small", { text: p.legs.map(l => l.air).filter((x, k, arr) => arr.indexOf(x) === k).join(" · ") + " · oneworld" }),
+        p.bags ? el("small", { class: "warn", text: "⚠ Collect bags in London" }) : null),
+      el("b", { class: "fp-pts", text: pts(p.biz) }))));
+}
+/* ---------- before you go: entry paperwork that is easy to forget ---------- */
+const ENTRY = {
+  uk: { id: "uk-eta", title: "UK ETA", sub: "£20 each · before you fly", url: "https://www.gov.uk/guidance/apply-for-an-electronic-travel-authorisation-eta" },
+  australia: { id: "au-eta", title: "Australia ETA", sub: "Apply in the app before you fly", url: "https://immi.homeaffairs.gov.au/visas/getting-a-visa/visa-listing/electronic-travel-authority-601" },
+  newzealand: { id: "nz-eta", title: "New Zealand NZeTA", sub: "Apply at least 3 days ahead", url: "https://www.immigration.govt.nz/nzeta" } };
+function tripAlerts(item) {
+  const out = [], text = trip.entries.filter(e => e.kind === "book" && (!whoOf(e) || whoOf(e) === "us")).map(e => e.title + " " + e.city + " " + e.from).join(" ");
+  const viaUk = /london|heathrow|gatwick|edinburgh|manchester|\b(LHR|LGW|EDI|MAN)\b/i.test(text);
+  if (UK_KEYS.includes(item.key) || viaUk) out.push(ENTRY.uk);
+  else if (flightPlans(item) && !trip.entries.some(e => e.kind === "book" && e.type === "Flight")) out.push({ ...ENTRY.uk, sub: "If you connect in London · £20 each" });
+  if (ENTRY[item.key]) out.push(ENTRY[item.key]);
+  return out;
+}
+function alertBlock(item) {
+  const list = tripAlerts(item); if (!list.length) return null;
+  const done = trip.meta.checks || [];
+  return el("section", { class: "card detail" }, el("h4", { class: "label", text: "Before you go" }),
+    list.map(a => { const on = done.includes(a.id); return el("div", { class: "row stop" + (on ? " is-done" : "") },
+      el("button", { class: "tick", type: "button", role: "checkbox", "aria-checked": String(on), "aria-label": a.title + " done", text: on ? "✓" : "", onclick: () => { trip.meta.checks = on ? done.filter(x => x !== a.id) : [...done, a.id]; onMeta(); } }),
+      el("div", { class: "row-main" }, el("b", { text: a.title }), el("small", { text: a.sub })),
+      el("a", { href: a.url, target: "_blank", rel: "noopener", text: "Apply" })); }));
+}
 /* ---------- past trips: where we've been ---------- */
 const LS_PAST = "ptp.past.v1";
 function validPast(d, id) {
@@ -1676,7 +1755,7 @@ function validMeta(d) {
   return { start, days, daysMax: Math.max(days, Math.min(30, parseInt(d.daysMax) || days)),
     mode: MODES.some(m => m[0] === d.mode) ? d.mode : (start ? "dates" : "peak"), m1: mo(d.m1), m2: mo(d.m2), alert: !!d.alert, est: /^[1-3]{5}$/.test(d.est || "") ? d.est : "22222",
     party: (Array.isArray(d.party) ? d.party : []).map(x => String(x).trim().slice(0, 24)).filter((x, i, a) => x && x.toLowerCase() !== "us" && a.indexOf(x) === i).slice(0, 5),
-    booked: !!d.booked, budget: Math.max(0, Math.round(+d.budget || 0)),
+    booked: !!d.booked, budget: Math.max(0, Math.round(+d.budget || 0)), checks: (Array.isArray(d.checks) ? d.checks : []).map(x => String(x).slice(0, 30)).slice(0, 20),
     sum: d.sum && typeof d.sum === "object" ? { ours: +d.sum.ours || 0, paid: +d.sum.paid || 0, later: +d.sum.later || 0, plans: +d.sum.plans || 0, books: +d.sum.books || 0, est: +d.sum.est || 0 } : null };
 }
 /* Which months a trip can happen in, from how the couple said they can travel. */
@@ -1718,7 +1797,7 @@ function whenText(item, meta) {
   return (meta.mode === "peak" ? "Flexible in peak season: " : "Any time from ") + runText(runs) + ", " + stayText(meta);
 }
 function dealBar(item) {                 // what counts as a good deal: the typical low business price
-  const a = AWARDS[item.key]; return a ? a.biz[0] : 0;
+  const a = AWARDS[item.key], fp = flightPlans(item); return a ? a.biz[0] : fp ? fp[0].biz : 0;
 }
 function validDeal(d, id) {
   if (!d || typeof d.text !== "string" || !d.text.trim() || typeof d.trip !== "string") return null;
@@ -1920,14 +1999,14 @@ function buildWhen(force) {              // the fields under "When can you go?",
 async function onMeta() {
   const cur = trip.meta, v = (id, fallback) => $(id) ? $(id).value : fallback;
   trip.meta = validMeta({ mode: cur.mode, start: v("trip-start", cur.start), days: v("trip-days", cur.days), daysMax: v("trip-days-max", cur.daysMax),
-    m1: v("trip-m1", cur.m1), m2: v("trip-m2", cur.m2), alert: $("trip-alert") ? $("trip-alert").checked : cur.alert, est: cur.est, party: cur.party, booked: cur.booked, budget: cur.budget, sum: cur.sum });
+    m1: v("trip-m1", cur.m1), m2: v("trip-m2", cur.m2), alert: $("trip-alert") ? $("trip-alert").checked : cur.alert, est: cur.est, party: cur.party, booked: cur.booked, budget: cur.budget, checks: cur.checks, sum: cur.sum });
   buildForm(); refreshTripHead(); refreshTripBody();
   try { await saveMeta(); }
   catch (e) { tripSay("Couldn't save that. Try again.", true); }
 }
 async function saveMeta() {
   const m = trip.meta;
-  if (db) await db.doc("trips/" + trip.id).set({ start: m.start, days: m.days, daysMax: m.daysMax, mode: m.mode, m1: m.m1, m2: m.m2, alert: m.alert, est: m.est, party: m.party, booked: m.booked, budget: m.budget, sum: m.sum });
+  if (db) await db.doc("trips/" + trip.id).set({ start: m.start, days: m.days, daysMax: m.daysMax, mode: m.mode, m1: m.m1, m2: m.m2, alert: m.alert, est: m.est, party: m.party, booked: m.booked, budget: m.budget, checks: m.checks, sum: m.sum });
   else persistLocalTrip();
 }
 function syncSum() {                    // booked trips keep their totals on the trip itself, so the Trips tab can show them without opening each one
@@ -1994,7 +2073,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.2";
+const BUILD = "2026-12-30.3";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -2559,7 +2638,7 @@ function block(title, sub, rows, emptyText) {
 }
 function refreshTripBody() {
   const body = $("trip-body"); if (!body || !trip.id) return;
-  if (trip.tab === "guide") { const it = tripItem(); return body.replaceChildren(...(it ? guideDetails(it) : [])); }
+  if (trip.tab === "guide") { const it = tripItem(); return body.replaceChildren(...(it ? [alertBlock(it), ...guideDetails(it)].filter(Boolean) : [])); }
   if (!trip.loaded) return body.replaceChildren(el("div", { class: "empty", text: "Loading this trip…" }));
   const of = kind => trip.entries.filter(e => e.kind === kind).sort((a, b) => a.added - b.added);
   const item = tripItem(), out = [];
