@@ -91,6 +91,8 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 #home-code { text-transform: uppercase; }
 .sugwrap { position: relative; flex: 1 1 240px; min-width: 0; display: flex; }
 .sugwrap .pillfield { flex: 1 1 auto; }
+.fld.has-sug { position: relative; }
+.fld.has-sug .sug button span { font: 400 13px/1.3 var(--font-body, inherit); letter-spacing: 0; text-transform: none; color: var(--muted); }
 .sug { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; background: var(--card); border: 1px solid var(--forest); border-radius: 14px; padding: 6px; box-shadow: 0 14px 30px rgba(29,44,37,.22); display: flex; flex-direction: column; gap: 2px; }
 .sug[hidden] { display: none; }
 .sug button { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; width: 100%; min-height: 44px; background: none; border: 0; border-radius: 10px; padding: 9px 10px; text-align: left; }
@@ -1987,6 +1989,45 @@ function refreshTripHead() {
   }
   $("trip-season").textContent = text.trim();
 }
+/* ---------- place suggestions while typing: real places near where you are staying (OpenStreetMap search) ---------- */
+function nearNow() {                     // the hotel for the chosen day, else today's, else any pinned stop, else the destination
+  const st = parseDay(trip.meta.start), today = st ? Math.round((new Date().setHours(0, 0, 0, 0) - st) / 864e5) + 1 : 0;
+  const n = +(($("tf-day") || {}).value || 0) || (today >= 1 && today <= trip.meta.days ? today : 0);
+  const h = n ? stayAt(n, false) || stayAt(n, true) : null, any = h || trip.entries.find(hasGeo);
+  if (any) return any;
+  const it = tripItem(), g = it && geoOf(it);
+  return g ? { lat: g[1], lon: g[2] } : null;
+}
+function placeSuggest(label) {
+  const input = label.querySelector("input"), box = el("div", { class: "sug", role: "listbox", "aria-label": "Places that match", hidden: true });
+  label.classList.add("has-sug"); label.append(box);
+  let timer = 0, seq = 0;
+  const hide = () => { box.hidden = true; box.replaceChildren(); };
+  const show = list => {
+    box.replaceChildren(...list.map(p => el("button", { type: "button", role: "option", onclick: ev => { ev.preventDefault(); input.value = p.title; trip.pick = p; hide(); input.focus(); } },
+      el("b", { text: p.title }), p.sub ? el("span", { text: p.sub }) : null)));
+    box.hidden = !list.length;
+  };
+  input.addEventListener("input", () => {
+    clearTimeout(timer); const q = input.value.trim(), mine = ++seq;
+    if (q.length < 3) return hide();
+    timer = setTimeout(async () => {
+      try {
+        const near = nearNow(), url = "https://photon.komoot.io/api/?limit=5&lang=en&q=" + encodeURIComponent(q) + (near ? "&lat=" + near.lat.toFixed(3) + "&lon=" + near.lon.toFixed(3) : "");
+        const res = await (await fetch(url)).json();
+        if (mine !== seq) return;
+        const seen = new Set();
+        show((res.features || []).map(f => {
+          const a = f.properties || {}, c = (f.geometry && f.geometry.coordinates) || [], city = String(a.city || a.town || a.village || a.county || "").slice(0, 40);
+          const street = [a.street, a.housenumber].filter(Boolean).join(" "), sub = [street, city && city !== a.name ? city : "", a.country && !city ? a.country : ""].filter(Boolean).join(", ");
+          return a.name && isFinite(c[0]) && isFinite(c[1]) ? { title: String(a.name).slice(0, 120), sub, lat: +c[1], lon: +c[0], city, at: [a.name, street, city].filter(Boolean).join(", ").slice(0, 80) } : null;
+        }).filter(p => p && !seen.has(p.title + p.sub) && seen.add(p.title + p.sub)));
+      } catch (err) { hide(); }
+    }, 280);
+  });
+  input.addEventListener("keydown", ev => { if (ev.key === "Escape") hide(); });
+  input.addEventListener("blur", () => setTimeout(hide, 250));
+}
 function buildForm() {
   const f = $("trip-form"); if (!f) return;
   f.hidden = trip.tab === "guide";
@@ -1994,8 +2035,9 @@ function buildForm() {
   const inp = (id, ph, extra) => el("input", Object.assign({ id, type: "text", placeholder: ph, autocomplete: "off" }, extra || {}));
   const row = el("div", { class: "frow" }), extras = el("div", { class: "chips" });
   if (trip.tab === "plan") {
-    row.append(fld("Place or activity", inp("tf-title", "e.g. Fushimi Inari at sunrise", { maxlength: "120" }), true),
-      fld("When", daySelect("tf-day", 0)), fld("Time", el("input", { id: "tf-time", type: "time" })), ...moneyFields(false));
+    const place = fld("Place or activity", inp("tf-title", "e.g. Fushimi Inari at sunrise", { maxlength: "120" }), true);
+    placeSuggest(place);
+    row.append(place, fld("When", daySelect("tf-day", 0)), fld("Time", el("input", { id: "tf-time", type: "time" })), ...moneyFields(false));
     extras.append(el("button", { class: "chip", type: "button", text: hasClaude() ? "Suggest ideas with Claude" : "Suggest ideas", onclick: () => suggest("plan") }));
   } else if (trip.tab === "book") {
     const type = el("select", { id: "tf-type" }, ["Flight", "Hotel", "Car", "Activity", "Other"].map(t => el("option", { text: t })));
@@ -2024,13 +2066,14 @@ async function onTripSubmit(ev) {
   const title = v("tf-title").trim();
   if (!title) return tripSay("Type a name first.", true);
   const kind = { plan: "plan", book: "book", budget: "cost", pack: "pack" }[trip.tab];
-  const e = validEntry({ kind, title, added: Date.now(), day: v("tf-day"), time: v("tf-time"), type: v("tf-type"), date: v("tf-date"), conf: v("tf-conf").trim(),
+  const pin = kind === "plan" && trip.pick && trip.pick.title === title ? trip.pick : {};
+  const e = validEntry({ ...pin, kind, title, added: Date.now(), day: v("tf-day"), time: v("tf-time"), type: v("tf-type"), date: v("tf-date"), conf: v("tf-conf").trim(),
     program: v("tf-program").trim(), points: Math.round(num(v("tf-points"))), cash: num(v("tf-cash")), value: num(v("tf-value")), amount: num(v("tf-amount")),
     who: v("tf-who"), by: v("tf-by"), pay: v("tf-pay"), due: v("tf-due") || (v("tf-pay") === "due" ? twoWeeksBefore() : "") }, newId(title));
   try {
     await saveEntry(e);
     ["tf-title", "tf-time", "tf-date", "tf-conf", "tf-points", "tf-cash", "tf-value", "tf-amount", "tf-due"].forEach(id => { if ($(id)) $(id).value = ""; });
-    tripSay("Added " + e.title + "."); $("tf-title").focus();
+    trip.pick = null; tripSay("Added " + e.title + "."); $("tf-title").focus();
   } catch (err) { tripSay("Couldn't save that. Check your connection and try again.", true); }
 }
 const removeBtn = e => el("button", { class: "remove", type: "button", "aria-label": "Remove " + e.title, title: "Remove", text: "×", onclick: () => deleteEntry(e) });
