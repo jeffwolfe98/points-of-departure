@@ -2274,7 +2274,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.12";
+const BUILD = "2026-12-30.13";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -2741,7 +2741,7 @@ function drawInfo() {
   const lg = loungeFor(e);
   if (flightEnds(e)) kids.push(el("div", { class: "info-move" }, pickList(null, "Cabin", [["economy", "Economy"], ["premium", "Premium economy"], ["business", "Business"], ["first", "First"]], cabinOf(e), ev => changeEntry(e, { cabin: ev.target.value }))));
   if (lg) kids.push(el("div", { class: "lounge" }, el("h4", { class: "label", text: "Lounge at " + lg.code }),
-    lg.free ? el("p", {}, el("b", { text: lg.free[0] }), el("small", { text: [lg.free[1], "with your " + lg.free[2]].filter(Boolean).join(" · ") })) : el("p", { class: "fine", text: "None included with this ticket." }),
+    lg.pick ? el("p", {}, el("b", { text: lg.pick[0] }), el("small", { text: lg.pick[1] }), el("small", { text: lg.pick[2] })) : el("p", { class: "fine", text: "No lounge you can use here." }),
     lg.other.length ? el("p", { class: "fine", text: "Also here: " + lg.other.map(o => o[0] + " (" + o[1] + ")").join(", ") }) : null));
   if (e.kind === "plan") kids.push(el("div", { class: "info-move" },
     daySelect(null, e.day, ev => changeEntry(e, { day: +ev.target.value })),
@@ -2821,14 +2821,19 @@ function dayBookings(books, n) {         // flights, hotels and tours show on th
 const PASSES = [["pp", "Priority Pass"], ["alaska", "Alaska Lounge+"], ["amex", "Amex Platinum"], ["capone", "Venture X"], ["ow", "oneworld status"]];
 const PASS_WORD = { ow: "business class ticket", alaska: "Alaska Lounge entry", pp: "Priority Pass", amex: "Amex Platinum", capone: "Venture X" };
 const ONEWORLD = /alaska|american|british airways|finnair|japan airlines|\bjal\b|cathay|qantas|qatar|iberia|hawaiian|royal jordanian|malaysia airlines|fiji airways|oman air|royal air maroc|srilankan/i;
+const SCHENGEN = /^(HEL|RVN|OUL|KTT|IVL|ARN|CPH|OSL|BGO|KEF|ZRH|GVA|CDG|AMS|FRA|MUC|BER|VIE|FCO|MXP|VCE|MAD|BCN|LIS|ATH|PRG|BRU)$/;
+const BA = /british airways/i, T3 = /finnair|cathay|american|japan airlines|qantas/i;
+/* name, where, keys that get you in free, pay = anyone can buy entry, air = only for these airlines, to = only for these destinations */
 const LOUNGES = {
-  PDX: [["Alaska Lounge", "", ["alaska"]], ["Escape Lounge", "Concourse D, gates 8 to 10", ["pp", "amex"]]],
-  SEA: [["Alaska Lounge", "Concourses C and D, North Satellite", ["alaska"]], ["Centurion Lounge", "Central Terminal", ["amex"]], ["The Club at SEA", "Concourse A and South Satellite", ["pp", "capone"]]],
-  LHR: [["Cathay Pacific Business Lounge", "Terminal 3, near gate 11", ["ow"], /finnair|cathay|american|japan airlines|qantas/i], ["British Airways Galleries Club", "Terminal 5 or 3, after security", ["ow"], /british airways/i], ["Club Aspire or No1 Lounge", "Terminal 3 or 5", ["pp", "capone"]]],
-  HEL: [["Finnair Business Lounge", "Near gate 21 (Europe) or gate 52 (UK and long flights)", ["ow"]], ["Aspire Lounge", "", ["pp", "capone"]]],
-  EDI: [["British Airways Lounge", "After security", ["ow"], /british airways/i], ["Aspire Lounge", "After security", ["pp", "capone"]]],
-  NRT: [["Japan Airlines Sakura Lounge", "Terminal 2", ["ow"]]], HND: [["Japan Airlines Sakura Lounge", "Terminal 3", ["ow"]]],
-  HNL: [["Alaska and Hawaiian lounge", "Terminal 1", ["alaska"]]]
+  PDX: [{ n: "Alaska Lounge", at: "After security", keys: ["alaska"] }, { n: "Escape Lounge", at: "Concourse D, gates 8 to 10", keys: ["pp", "amex"], pay: 1 }],
+  SEA: [{ n: "Alaska Lounge", at: "Concourses C and D, North Satellite", keys: ["alaska"] }, { n: "Centurion Lounge", at: "Central Terminal", keys: ["amex"] }, { n: "The Club at SEA", at: "Concourse A and South Satellite", keys: ["pp", "capone"], pay: 1 }],
+  LHR: [{ n: "Cathay Pacific Business Lounge", at: "Terminal 3, near gate 11", keys: ["ow"], air: T3 }, { n: "British Airways Galleries Club", at: "Terminal 5, after security", keys: ["ow"], air: BA },
+    { n: "No1 Lounge", at: "Terminal 3, after security", keys: ["pp", "capone"], pay: 1, air: T3 }, { n: "Club Aspire Lounge", at: "Terminal 5, after security", keys: ["pp", "capone"], pay: 1, air: BA }],
+  HEL: [{ n: "Finnair Business Lounge", at: "Near gate 21", keys: ["ow"], pay: 1, to: c => SCHENGEN.test(c) }, { n: "Finnair Business Lounge", at: "Near gate 52, after passport control", keys: ["ow"], pay: 1, to: c => !SCHENGEN.test(c) },
+    { n: "Aspire Lounge", at: "After security", keys: ["pp", "capone"], pay: 1 }],
+  EDI: [{ n: "British Airways Lounge", at: "After security", keys: ["ow"], air: BA }, { n: "Aspire Lounge", at: "After security", keys: ["pp", "capone"], pay: 1 }],
+  NRT: [{ n: "Japan Airlines Sakura Lounge", at: "Terminal 2", keys: ["ow"] }], HND: [{ n: "Japan Airlines Sakura Lounge", at: "Terminal 3", keys: ["ow"] }],
+  HNL: [{ n: "Alaska and Hawaiian lounge", at: "Terminal 1", keys: ["alaska"] }]
 };
 function flightEnds(e) { const m = e.kind === "book" && e.type === "Flight" && e.title.match(/\b([A-Z]{3}) (?:to|→|-|–) ([A-Z]{3})\b/); return m ? [m[1], m[2]] : null; }
 function cabinOf(e) { return e.cabin || (/\bfirst class\b/i.test(e.title + " " + e.note) ? "first" : /business|club world|club europe/i.test(e.title + " " + e.note) ? "business" : /premium/i.test(e.title + " " + e.note) ? "premium" : "economy"); }
@@ -2840,9 +2845,10 @@ function loungeFor(e) {                  // { free: [name, where, how] | null, o
   if (front && ONEWORLD.test(text) && abroad) { keys.add("ow"); if (ocean) keys.add("alaska"); }
   if (front && /alaska|hawaiian/i.test(text) && far) keys.add("alaska");
   if (keys.has("ow") && !ONEWORLD.test(text)) keys.delete("ow");                       // status only helps on a oneworld flight
-  const here = LOUNGES[ends[0]].filter(l => !l[3] || l[3].test(text)), hit = here.find(l => l[2].some(k => keys.has(k)));
-  return { code: ends[0], free: hit ? [hit[0], hit[1], PASS_WORD[hit[2].find(k => keys.has(k))]] : null,
-    other: here.filter(l => l !== hit).map(l => [l[0], l[2].map(k => PASS_WORD[k]).join(" or ")]) };
+  const here = LOUNGES[ends[0]].filter(l => (!l.air || l.air.test(text)) && (!l.to || l.to(ends[1])));
+  const hit = here.find(l => l.keys.some(k => keys.has(k))), paid = hit ? null : here.find(l => l.pay), pick = hit || paid;
+  return { code: ends[0], free: !!hit, pick: pick ? [pick.n, pick.at, hit ? "Included with your " + (hit.keys.some(k => (state.passes || []).includes(k)) ? PASS_WORD[hit.keys.find(k => (state.passes || []).includes(k))] : cabin + " class ticket") : "Pay to enter"] : null,
+    other: here.filter(l => l !== pick && l.n !== (pick && pick.n)).map(l => [l.n, l.keys.map(k => PASS_WORD[k]).join(" or ")]) };
 }
 function airMilesBetween(a, b) {
   const A = AIRPORTS[a], B = AIRPORTS[b]; if (!A || !B) return 0;
@@ -2857,7 +2863,7 @@ function renderLounge() {
     if (db) try { await db.doc("settings/lounge").set({ have: state.passes }); } catch (err) { say("Couldn't save that for both of you. It is saved on this device.", true); }
   } })));
 }
-const bookRow = b => { const l = loungeFor(b); return el("div", { class: "row stop" }, el("span", { class: "pill p1", text: b.type }), el("div", { class: "row-main" }, titleBtn(b), l && l.free ? el("small", { text: "Lounge · " + l.free[0] }) : null)); };
+const bookRow = b => { const l = loungeFor(b); return el("div", { class: "row stop" }, el("span", { class: "pill p1", text: b.type }), el("div", { class: "row-main" }, titleBtn(b), l && l.pick ? el("small", { text: "Lounge · " + l.pick[0] + (l.free ? "" : " (paid)") }) : null)); };
 function partyBlock() {
   const p = trip.meta.party;
   const input = el("input", { type: "text", maxlength: "24", placeholder: "e.g. The Smiths", autocomplete: "off", "aria-label": "Add another couple" });
