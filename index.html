@@ -202,6 +202,11 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .dest-title small { display: block; color: var(--muted); font: 500 13px/1.3 var(--font-body); margin-top: 3px; }
 .remove { background: none; border: 1px solid var(--line); border-radius: 50%; width: 28px; height: 28px; line-height: 1; flex: none; color: var(--muted); }
 .remove:hover { border-color: var(--ink); color: var(--ink); }
+.sortrow { margin: 0 0 12px; }
+.rank { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.rank b { font: 700 15px/1 var(--font-display); min-width: 26px; }
+.rank button { background: none; border: 1px solid var(--line); border-radius: 50%; width: 34px; height: 34px; line-height: 1; color: var(--ink); }
+.rank button:disabled { opacity: .3; }
 .pill { align-self: flex-start; flex: none; border-radius: 999px; padding: 5px 11px; font: 700 10px/1.2 var(--font-display); letter-spacing: .12em; text-transform: uppercase; }
 .pill.p3 { background: var(--s3); color: var(--on-forest); }
 .pill.p2 { background: var(--s2); color: #0d2118; }
@@ -531,6 +536,7 @@ summary.trend-key::-webkit-details-marker { display: none; }
 
     <section class="view" id="view-wish" hidden>
       <div class="listhead"><h2 id="list-title">Wishlist</h2><span id="list-sub"></span></div>
+      <div class="chips sortrow" id="sort" role="group" aria-label="Sort the wishlist"></div>
       <div class="list" id="list"></div>
     </section>
 
@@ -869,7 +875,7 @@ const EXAMPLE_KEYS = ["japan","switzerland","tanzania","iceland"];
 
 const now = new Date();
 const NOW_M = now.getMonth();
-const state = { view: "dash", home: "", wallet: [], walletReady: false, items: [], months: [], flexible: false, hideOff: false, ready: false, busy: false, usingExamples: false };
+const state = { view: "dash", home: "", wallet: [], walletReady: false, items: [], months: [], flexible: false, hideOff: false, ready: false, busy: false, usingExamples: false, sort: "season" };
 let db = null;            // set when shared storage is available
 let lastRemoved = null;
 const $ = id => document.getElementById(id);
@@ -1108,7 +1114,7 @@ function dealLine(d) {
     d.text + (d.found ? " (" + (d.kind === "deal" ? "found " : "checked ") + fmtDate(parseDay(d.found), { month: "short", day: "numeric" }) + ")" : ""));
 }
 /* Wishlist card: the short version. Everything else lives in the trip's Details tab. */
-function card(item, a) {
+function card(item, a, pos, list) {
   const flex = flexMonths();
   const open = () => { trip.tab = "guide"; openTrip(item.id); };
   const info = el("div", { class: "dest-info" });
@@ -1136,6 +1142,10 @@ function card(item, a) {
     if (deal) info.append(el("p", { class: "deal" }, el("strong", { text: "Good deal found. " }), "Open for details."));
     const now = priceNow(item);
     if (now) info.append(el("p", { class: "why price-now" }, el("strong", { text: pts(now.val) + " pts" }), " " + now.cabin + (now.fly ? " · leaving " + now.fly : " · round trip each")));
+    if (state.sort === "cost" && state.view === "wish") { const c = costOf(item); if (c) info.append(el("p", { class: "why" }, el("strong", { text: "About " + money(c) }), " for " + TRAVELERS)); }
+    if (state.sort === "rank" && state.view === "wish" && list) info.append(el("div", { class: "rank" }, el("b", { text: "#" + (pos + 1) }),
+      el("button", { type: "button", text: "↑", "aria-label": "Move " + item.name + " up", disabled: pos === 0, onclick: () => moveRank(list, pos, -1) }),
+      el("button", { type: "button", text: "↓", "aria-label": "Move " + item.name + " down", disabled: pos === list.length - 1, onclick: () => moveRank(list, pos, 1) })));
   }
   const cal = el("div", { class: "dest-cal" + (state.months.length ? " has-sel" : "") });
   if (item.exp.length) {
@@ -1300,12 +1310,35 @@ function render() {
     ? inSeason + " of " + total + " in season for " + listMonths(state.months) + (rows.length < total ? " · " + (total - rows.length) + " hidden" : "")
     : total + (total === 1 ? " place" : " places") + ", soonest best window first";
   const list = $("list"); list.replaceChildren();
+  const listRows = sortRows(rows); renderSort();
+  if (state.ready && state.sort !== "season") $("list-sub").textContent = total + (total === 1 ? " place" : " places") + ", " + SORTS.find(x => x[0] === state.sort)[2];
   if (!state.ready) list.append(el("div", { class: "empty", text: "Loading your wishlist…" }));
   else if (!rows.length) list.append(el("div", { class: "empty", text: "Every place is off season for those months. Untick “Hide off season” to see them." }));
-  else rows.forEach(r => list.append(card(r.item, r.a)));
+  else listRows.forEach((r, i) => list.append(card(r.item, r.a, i, listRows)));
   renderChips();
   $("add-btn").disabled = !state.ready || state.busy;
   if (state.ready && pendingTrip) { const id = pendingTrip; pendingTrip = null; if (state.items.some(i => i.id === id)) openTrip(id); }
+}
+/* ---------- wishlist order: best time, your own ranking, cost, points ---------- */
+const SORTS = [["season", "Best time", "soonest best window first"], ["rank", "Priority", "your favorites first"], ["cost", "Cheapest", "lowest estimated cost first"], ["points", "Fewest points", "lowest points price first"]];
+function costOf(item) { try { return tripEstimate(item, tripMetaOf(item) || validMeta({})).reduce((t, p) => t + p.amount, 0); } catch (e) { return 0; } }
+function sortRows(rows) {
+  const by = f => rows.slice().sort((x, y) => (f(x.item) || Infinity) - (f(y.item) || Infinity) || x.item.name.localeCompare(y.item.name));
+  if (state.sort === "rank") return by(i => i.rank);
+  if (state.sort === "cost") return by(costOf);
+  if (state.sort === "points") return by(i => { const p = priceNow(i); return p ? p.val + (p.cabin === "economy" ? 1e7 : 0) : 0; });   // business prices first, then economy-only
+  return rows;
+}
+function renderSort() {
+  const box = $("sort"); if (!box) return;
+  box.replaceChildren(...SORTS.map(([code, label]) => el("button", { class: "chip", type: "button", "aria-pressed": String(state.sort === code), text: label, onclick: () => { state.sort = code; saveSettings(); render(); } })));
+}
+async function moveRank(list, i, step) {                      // swap two places, then number the whole list 1, 2, 3...
+  const order = list.map(r => r.item), j = i + step; if (j < 0 || j >= order.length) return;
+  [order[i], order[j]] = [order[j], order[i]];
+  const changed = order.filter((it, n) => it.rank !== n + 1); order.forEach((it, n) => { it.rank = n + 1; });
+  render();
+  try { for (const it of changed) await saveItem(it); } catch (e) { say("Couldn't save the new order. Check your connection.", true); }
 }
 function renderChips() {
   const have = new Set(state.items.map(i => i.key).filter(Boolean));
@@ -1319,10 +1352,10 @@ function say(text, isError) { const s = $("status"); s.textContent = text || "";
 const LS_ITEMS = "ptp.items.v1", LS_SET = "ptp.settings.v1";
 function lsGet(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-function saveSettings() { lsSet(LS_SET, { months: state.months, flexible: state.flexible, hideOff: state.hideOff, home: state.home, view: state.view }); }
+function saveSettings() { lsSet(LS_SET, { months: state.months, flexible: state.flexible, hideOff: state.hideOff, home: state.home, view: state.view, sort: state.sort }); }
 function clean(item) {
   return { name: item.name, country: item.country || "", avoid: item.avoid || "", source: item.source || "guide", key: item.key || "",
-    added: item.added || Date.now(), ...(typeof item.lat === "number" ? { code: item.code || "", lat: item.lat, lon: item.lon } : {}), exp: item.exp.map(e => ({ name: e.name, months: e.months, window: e.window || "", note: e.note || "" })) };
+    added: item.added || Date.now(), ...(item.rank > 0 ? { rank: item.rank } : {}), ...(typeof item.lat === "number" ? { code: item.code || "", lat: item.lat, lon: item.lon } : {}), exp: item.exp.map(e => ({ name: e.name, months: e.months, window: e.window || "", note: e.note || "" })) };
 }
 function validItem(d, id) {
   if (!d || typeof d.name !== "string") return null;
@@ -1330,7 +1363,7 @@ function validItem(d, id) {
     .map(e => ({ name: e.name, months: e.months, window: String(e.window || ""), note: String(e.note || "") }));
   const geo = typeof d.lat === "number" && typeof d.lon === "number" && Math.abs(d.lat) <= 90 && Math.abs(d.lon) <= 180
     ? { code: /^[A-Za-z]{3}$/.test(d.code || "") ? d.code.toUpperCase() : "", lat: d.lat, lon: d.lon } : {};
-  return { id, name: d.name, country: String(d.country || ""), avoid: String(d.avoid || ""), source: String(d.source || ""), key: String(d.key || ""), added: +d.added || 0, exp, ...geo };
+  return { id, name: d.name, country: String(d.country || ""), avoid: String(d.avoid || ""), source: String(d.source || ""), key: String(d.key || ""), added: +d.added || 0, rank: Math.max(0, Math.round(+d.rank || 0)), exp, ...geo };
 }
 function newId(name) { return (norm(name).replace(/ /g, "-").slice(0, 30) || "place") + "-" + Math.random().toString(36).slice(2, 8); }
 async function saveItem(item) {
@@ -2207,7 +2240,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.10";
+const BUILD = "2026-12-30.11";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -3124,6 +3157,7 @@ function start(saved) {
   const set = lsGet(LS_SET, {});
   state.months = Array.isArray(set.months) ? set.months.filter(m => Number.isInteger(m) && m >= 0 && m < 12) : [];
   state.flexible = !!set.flexible; state.hideOff = !!set.hideOff;
+  state.sort = ["season", "rank", "cost", "points"].includes(set.sort) ? set.sort : "season";
   state.home = /^[A-Z]{3}$/.test(set.home) ? set.home : "";
   const VIEWS = ["dash", "wish", "wallet", "past", "review"];
   state.view = VIEWS.includes(saved && saved.view) ? saved.view : VIEWS.includes(set.view) ? set.view : "dash";
