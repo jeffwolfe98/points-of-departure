@@ -335,7 +335,9 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .fp { display: flex; gap: 10px; align-items: center; width: 100%; background: none; border: 0; border-top: 1px solid var(--line); padding: 10px 0 2px; text-align: left; color: inherit; font: inherit; }
 .fp .row-main b { margin-right: 8px; }
 .fp .pill { display: inline-block; vertical-align: middle; padding: 3px 8px; }
-.fp-pts { font: 700 18px/1 var(--font-display); flex: none; }
+.fp-pts { font: 700 18px/1 var(--font-display); }
+.fp-num { flex: none; text-align: right; }
+.fp-num small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .warn { color: #9a5b12 !important; font-weight: 600; }
 .fp-legs { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .fp-legs .arow { display: flex; justify-content: space-between; gap: 10px; }
@@ -1539,9 +1541,10 @@ function awardBlock(item) {
   const range = r => r[0] === r[1] ? "about " + pts(r[0]) : pts(r[0]) + " – " + pts(r[1]);
   const rt = r => r.map(v => v * 2 * TRAVELERS);
   const box = el("div", { class: "award" }, el("h4", { text: "Typical points cost from " + (state.home || "the West Coast") }),
-    el("div", { class: "arow" }, el("span", { text: "Business, one way, each" }), el("b", { text: range(a.biz) })),
-    el("div", { class: "arow" }, el("span", { text: "Business, round trip for " + TRAVELERS }), el("b", { text: range(rt(a.biz)) })),
-    el("div", { class: "arow" }, el("span", { text: "Economy, round trip for " + TRAVELERS }), el("b", { text: range(rt(a.econ)) })));
+    el("div", { class: "arow" }, el("span", { text: "Business, round trip, each" }), el("b", { text: range(a.biz.map(v => v * 2)) })),
+    el("p", { class: "fine", text: range(rt(a.biz)) + " for " + TRAVELERS }),
+    el("div", { class: "arow" }, el("span", { text: "Economy, round trip, each" }), el("b", { text: range(a.econ.map(v => v * 2)) })),
+    el("p", { class: "fine", text: range(rt(a.econ)) + " for " + TRAVELERS }));
   if (state.walletReady) {
     const have = n => { const w = state.wallet.find(x => norm(x.name) === norm(n)); return w ? w.balance : 0; };
     const main = have(a.program), extra = a.alt ? have(a.alt) : 0, need = rt(a.biz);
@@ -1586,23 +1589,23 @@ function openPlan(p, cheapest) {
   if (p.uk) warn.push("UK ETA needed: £20 each, before you fly.");
   warn.push("British Airways adds high fees to points tickets.");
   sheet([el("h3", { text: p.name }),
-    el("div", { class: "fp-legs" }, p.legs.map(l => el("div", { class: "arow" }, el("span", { text: l.route + " · " + l.air + (p.legs.length > 1 ? " · " + l.cabin : "") }), el("b", { text: pts(l.biz) })))),
+    el("div", { class: "fp-legs" }, p.legs.map(l => el("div", { class: "arow" }, el("span", { text: l.route + " · " + l.air + (p.legs.length > 1 ? " · " + l.cabin : "") + " · one way" }), el("b", { text: pts(l.biz) })))),
     el("div", { class: "fp-legs" },
-      el("div", { class: "arow" }, el("span", { text: "Business, one way, each" }), el("b", { text: pts(p.biz) })),
+      el("div", { class: "arow" }, el("span", { text: "Business, round trip, each" }), el("b", { text: pts(p.biz * 2) })),
       el("div", { class: "arow" }, el("span", { text: "Business, round trip for " + TRAVELERS }), el("b", { text: pts(need) })),
-      el("div", { class: "arow" }, el("span", { text: "Economy, round trip for " + TRAVELERS }), el("b", { text: pts(p.econ * 2 * TRAVELERS) })),
+      el("div", { class: "arow" }, el("span", { text: "Economy, round trip, each" }), el("b", { text: pts(p.econ * 2) })),
       state.walletReady ? el("div", { class: "arow" }, el("span", { text: "Your Alaska Atmos points" }), el("b", { class: have >= need ? "" : "warn", text: pts(have) })) : null),
     el("ul", { class: "info-points fp-warn" }, warn.map(t => el("li", { text: t }))),
     el("p", { class: "fine", text: "Alaska Atmos points on oneworld airlines. Estimated from Alaska's distance chart, not a live price." })]);
 }
 function flightBlock(item) {
   const plans = flightPlans(item); if (!plans) return null;
-  return el("section", { class: "card detail" }, el("div", { class: "est-head" }, el("h4", { class: "label", text: "Flights" }), el("span", { class: "fine", text: "Business · one way each" })),
-    plans.map((p, i) => el("button", { class: "fp", type: "button", "aria-label": p.name + ", " + pts(p.biz) + " points. Details", onclick: () => openPlan(p, i === 0) },
+  return el("section", { class: "card detail" }, el("div", { class: "est-head" }, el("h4", { class: "label", text: "Flights" }), el("span", { class: "fine", text: "Business · round trip each" })),
+    plans.map((p, i) => el("button", { class: "fp", type: "button", "aria-label": p.name + ", " + pts(p.biz * 2) + " points round trip each. Details", onclick: () => openPlan(p, i === 0) },
       el("div", { class: "row-main" }, el("b", { text: p.name }), i === 0 && plans.length > 1 ? el("span", { class: "pill p2", text: "Fewest points" }) : null,
         el("small", { text: p.route }), el("small", { text: p.legs.map(l => l.air).filter((x, k, arr) => arr.indexOf(x) === k).join(" · ") + " · oneworld" }),
         p.bags ? el("small", { class: "warn", text: "⚠ Collect bags in London" }) : null),
-      el("b", { class: "fp-pts", text: pts(p.biz) }))));
+      el("div", { class: "fp-num" }, el("b", { class: "fp-pts", text: pts(p.biz * 2) }), el("small", { text: pts(p.biz * 2 * TRAVELERS) + " for " + TRAVELERS })))));
 }
 /* ---------- before you go: entry paperwork that is easy to forget ---------- */
 const ENTRY = {
@@ -2079,7 +2082,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.4";
+const BUILD = "2026-12-30.5";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
