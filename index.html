@@ -319,6 +319,8 @@ section.view { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .info-grid .pick { position: relative; border: 0; padding: 0; border-radius: 10px; overflow: hidden; background: var(--bg); aspect-ratio: 1; }
 .info-grid .pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .info-grid .pick span { position: absolute; left: 4px; bottom: 4px; background: rgba(20, 35, 28, .75); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; }
+.block.is-today { box-shadow: inset 0 0 0 2px var(--gold); scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 10px); }
+.block.is-today .block-head span { color: var(--forest); font-weight: 700; }
 .leg { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-left: 6px; padding: 5px 0 5px 12px; border-left: 2px dashed var(--line); font-size: 12.5px; color: var(--muted); }
 .leg a { color: var(--forest); flex: none; }
 .idea-box { display: grid; gap: 8px; margin-top: 10px; justify-items: start; }
@@ -1876,7 +1878,7 @@ function buildTrip() {
   refreshTripHead(); setTab(trip.tab);
 }
 function setTab(k) {
-  trip.tab = TABS.some(t => t[0] === k) ? k : "plan";
+  trip.tab = TABS.some(t => t[0] === k) ? k : "plan"; trip.jump = true;
   TABS.forEach(([t]) => $("tab-" + t).setAttribute("aria-selected", String(t === trip.tab)));
   buildForm(); refreshTripBody();
 }
@@ -2377,7 +2379,8 @@ function refreshTripBody() {
       removeBtn(e));
     const ideas = plans.filter(e => !e.day || e.day > trip.meta.days);
     out.push(block("Ideas", ideas.length + (ideas.length === 1 ? " idea" : " ideas") + " not on a day yet", ideas.map(row), "Add places you want to see, then move each one onto a day."));
-    for (let n = 1; n <= trip.meta.days; n++) { const blk = block(dayLabel(n, true), "", withLegs([...dayBookings(of("book"), n), ...plans.filter(e => e.day === n)], e => e.kind === "book" ? bookRow(e) : row(e), n), "Nothing planned yet."); blk.append(ideaBox(n, plans, item)); out.push(blk); }
+    const st0 = parseDay(trip.meta.start), todayN = st0 ? Math.round((new Date().setHours(0, 0, 0, 0) - st0) / 864e5) + 1 : 0;
+    for (let n = 1; n <= trip.meta.days; n++) { const blk = block(dayLabel(n, true), n === todayN ? "Today" : "", withLegs([...dayBookings(of("book"), n), ...plans.filter(e => e.day === n)], e => e.kind === "book" ? bookRow(e) : row(e), n), "Nothing planned yet."); blk.append(ideaBox(n, plans, item)); if (n === todayN) { blk.id = "day-today"; blk.classList.add("is-today"); } out.push(blk); }
     locateStops();
   } else if (trip.tab === "book") {
     const rows = of("book").sort((a, b) => (a.date || "9").localeCompare(b.date || "9") || a.added - b.added).map(e => {
@@ -2417,6 +2420,10 @@ function refreshTripBody() {
       el("div", { class: "row-main" }, el("b", { text: e.title })), removeBtn(e))), "Add what you need to bring, then tick things off as you pack."));
   }
   body.replaceChildren(...out);
+  if (trip.tab === "plan" && trip.jump && trip.loaded && trip.metaLoaded) {   // on a trip that is under way, open the itinerary at today
+    trip.jump = false;
+    requestAnimationFrame(() => { const t = $("day-today"); if (t && trip.tab === "plan") t.scrollIntoView({ block: "start" }); });   // looked up late: a second load can redraw the days first
+  }
   if (trip.infoId) drawInfo();
   syncSum();
 }
