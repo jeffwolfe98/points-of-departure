@@ -389,6 +389,8 @@ summary.trend-key::-webkit-details-marker { display: none; }
 .daymap .leaflet-container { font: inherit; }
 .mpin { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--forest); color: var(--on-forest); font: 700 13px/1 var(--font-body); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(20, 35, 28, .4); }
 .mpin.is-hotel { background: var(--gold); color: var(--gold-ink); }
+.mtip { background: var(--card); border: 0; border-radius: 8px; padding: 2px 7px; font: 600 12px/1.3 var(--font-body); color: var(--ink); box-shadow: 0 1px 4px rgba(20, 35, 28, .3); }
+.mtip::before { display: none; }
 .mpin.is-done { background: var(--muted); }
 .idea-box { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); justify-items: start; }
 .idea-box select { background: var(--bg); border: 0; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
@@ -2281,7 +2283,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-31.16";
+const BUILD = "2026-12-31.17";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -2572,8 +2574,9 @@ function stayAt(n, before) {             // the hotel you wake up in (before) or
   const st = parseDay(trip.meta.start); if (!st) return null;
   const iso = isoDay(new Date(st.getFullYear(), st.getMonth(), st.getDate() + n - 1));
   const hs = trip.entries.filter(b => b.kind === "book" && b.type === "Hotel" && hasGeo(b) && b.date && (before ? b.date < iso : b.date <= iso));
-  const ours = hs.filter(b => !whoOf(b) || whoOf(b) === "us");
-  return (ours.length ? ours : hs).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+  const out = b => { const m = /(\d+)\s*nights?/i.exec(b.title), d = parseDay(b.date); return m ? isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + +m[1])) : "9"; };   // check-out day, when the title says how many nights
+  const live = hs.filter(b => before ? iso <= out(b) : iso < out(b)).sort((a, b) => b.date.localeCompare(a.date));
+  return live.find(b => !whoOf(b) || whoOf(b) === "us") || live[0] || null;                // our own booking first, else the one the group has
 }
 const movesStop = e => hasGeo(e) && !(e.kind === "book" && (e.type === "Hotel" || e.type === "Flight"));
 function withLegs(stops, rowOf, n) {     // a travel line between neighbouring stops that have a pin, starting and ending at the hotel
@@ -2605,7 +2608,7 @@ function loadMap() {
 }
 function dayPins(n) {
   const stops = [...dayBookings(trip.entries.filter(e => e.kind === "book").sort((a, b) => a.added - b.added), n), ...dayStops(n)].filter(movesStop);
-  const [a, b] = dayEnds(n, stops);
+  const [a, b] = stops.length ? dayEnds(n, stops) : [null, n < trip.meta.days ? stayAt(n, false) : stayAt(n, true)];   // a day with no pinned stops still shows the hotel
   return { stops, a, b: b && a && milesBetween(a, b) < 0.05 ? a : b };
 }
 async function openDayMap(n, label) {
@@ -2624,21 +2627,21 @@ async function openDayMap(n, label) {
   if (pts.length > 1) L.polyline(pts, { color: "#37503f", weight: 3, opacity: .8, dashArray: "1 8", lineCap: "round" }).addTo(map);
   const pin = (p, text, cls) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "", html: el("span", { class: "mpin " + cls, text }).outerHTML, iconSize: [26, 26], iconAnchor: [13, 13] }), title: p.title })
     .addTo(map).bindPopup(el("b", { text: p.title.replace(/,.*$/, "") }), { closeButton: false, offset: [0, -8] });
-  [...new Set([a, b].filter(Boolean))].forEach(h => pin(h, "H", "is-hotel"));
+  [...new Set([a, b].filter(Boolean))].forEach(h => pin(h, "H", "is-hotel").bindTooltip(h.title.replace(/,.*$/, ""), { permanent: true, direction: "bottom", offset: [0, 12], className: "mtip" }));
   stops.forEach((p, i) => pin(p, String(i + 1), p.done ? "is-done" : ""));
   const fit = () => { map.invalidateSize(); map.fitBounds(pts, { padding: [24, 24], maxZoom: 15 }); };
   fit(); setTimeout(fit, 80);
 }
 function mapBtn(n, label) {
-  const { stops, a } = dayPins(n);
-  return stops.length || a ? el("button", { class: "chip", type: "button", text: "Map", onclick: () => openDayMap(n, label) }) : null;
+  const { stops, a, b } = dayPins(n);
+  return stops.length || a || b ? el("button", { class: "chip", type: "button", text: "Map", onclick: () => openDayMap(n, label) }) : null;
 }
 /* ---------- the order of a day's stops: moved by hand, or put on the shortest route ---------- */
 const byOrder = (a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9) || (slotOf(a) || "99").localeCompare(slotOf(b) || "99") || a.added - b.added;
 const dayStops = n => trip.entries.filter(e => e.kind === "plan" && e.day === n).sort(byOrder);
 function dayEnds(n, list) {              // the hotel the day starts from and the one it ends at, when close enough to count
-  const first = list.find(hasGeo), ok = h => h && first && milesBetween(h, first) < 60 ? h : null;
-  return [ok(stayAt(n, true) || stayAt(n, false)), n < trip.meta.days ? ok(stayAt(n, false)) : null];
+  const geo = list.filter(hasGeo), ok = (h, e) => h && e && milesBetween(h, e) < 60 ? h : null;
+  return [ok(stayAt(n, true) || stayAt(n, false), geo[0]), n < trip.meta.days ? ok(stayAt(n, false), geo[geo.length - 1]) : null];
 }
 function routeMiles(n, list) {
   const [a, b] = dayEnds(n, list), path = [a, ...list.filter(hasGeo), b].filter(Boolean);
