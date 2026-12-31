@@ -380,7 +380,16 @@ summary.trend-key::-webkit-details-marker { display: none; }
 .stop.drop-after { box-shadow: inset 0 -3px 0 var(--gold); }
 .info-move { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .info-move select { background: var(--bg); border: 0; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
-.leg { display: block; margin-left: 6px; padding: 5px 0 5px 12px; border-left: 2px dashed var(--line); font-size: 12.5px; color: var(--muted); text-decoration: none; }
+.leg { display: block; width: calc(100% - 6px); margin-left: 6px; padding: 5px 0 5px 12px; background: none; border: 0; border-left: 2px dashed var(--line); font: inherit; font-size: 12.5px; color: var(--muted); text-align: left; cursor: pointer; }
+.leg i, .go i { font-style: normal; filter: grayscale(1); margin-right: 5px; }
+.go { display: grid; gap: 6px; }
+.go .chip { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 10px 14px; font-size: 15px; border-radius: 12px; }
+.daymap { height: min(60vh, 460px); border-radius: 14px; overflow: hidden; background: var(--bg); display: grid; }
+.daymap > p { place-self: center; }
+.daymap .leaflet-container { font: inherit; }
+.mpin { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--forest); color: var(--on-forest); font: 700 13px/1 var(--font-body); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(20, 35, 28, .4); }
+.mpin.is-hotel { background: var(--gold); color: var(--gold-ink); }
+.mpin.is-done { background: var(--muted); }
 .idea-box { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); justify-items: start; }
 .idea-box select { background: var(--bg); border: 0; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
 .idea-box .row, .idea-box .fld { width: 100%; }
@@ -2074,6 +2083,7 @@ function renderReview() {
         el("button", { class: "chip", type: "button", text: "Dismiss", onclick: () => dismissSuggestion(s) })));
   }));
 }
+const GO = { walk: ["🚶", "Walk", "walking"], train: ["🚆", "Train", "transit"], car: ["🚗", "Car", "driving"], fly: ["✈️", "Flight", ""] };   // ways to get between two stops
 const MEALS = ["breakfast", "lunch", "dinner"], MEAL_AT = { breakfast: "08:00", lunch: "12:30", dinner: "19:00" };
 const slotOf = e => e.time || MEAL_AT[e.meal] || "";   // when a stop falls in the day: its own time, else its meal
 function validEntry(d, id) {
@@ -2084,7 +2094,7 @@ function validEntry(d, id) {
     points: Array.isArray(d.points) ? 0 : +d.points || 0, cash: +d.cash || 0, value: +d.value || 0, amount: +d.amount || 0, done: !!d.done,
     who: String(d.who || "").slice(0, 24), by: String(d.by || "").slice(0, 24), pay: ["paid", "due", "day"].includes(d.pay) ? d.pay : (d.kind === "book" ? "paid" : "day"), due: parseDay(d.due) ? d.due : "",
     why: (Array.isArray(d.why) ? d.why : Array.isArray(d.points) ? d.points : []).map(x => String(x).trim().slice(0, 140)).filter(Boolean).slice(0, 8),
-    ...(typeof d.ord === "number" && isFinite(d.ord) ? { ord: d.ord } : {}), meal: MEALS.includes(d.meal) ? d.meal : "", cabin: ["economy", "premium", "business", "first"].includes(d.cabin) ? d.cabin : "", city: String(d.city || "").trim().slice(0, 40), from: String(d.from || "").trim().slice(0, 40),
+    ...(typeof d.ord === "number" && isFinite(d.ord) ? { ord: d.ord } : {}), meal: MEALS.includes(d.meal) ? d.meal : "", cabin: ["economy", "premium", "business", "first"].includes(d.cabin) ? d.cabin : "", ...(GO[d.go] ? { go: d.go } : {}), ...(GO[d.goHome] ? { goHome: d.goHome } : {}), city: String(d.city || "").trim().slice(0, 40), from: String(d.from || "").trim().slice(0, 40),
     ...(typeof d.lat === "number" && typeof d.lon === "number" && Math.abs(d.lat) <= 90 && Math.abs(d.lon) <= 180 ? { lat: d.lat, lon: d.lon, at: String(d.at || "").slice(0, 80) } : {}),
     photos: (Array.isArray(d.photos) ? d.photos : []).map(String).filter(u => /^https:\/\/[^\s"'<>]+$/.test(u)).slice(0, 6) };
 }
@@ -2271,7 +2281,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-30.15";
+const BUILD = "2026-12-31.16";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -2529,14 +2539,34 @@ function milesBetween(a, b) {            // straight line, plus 30% because stre
   return 3959 * 2 * Math.asin(Math.sqrt(h)) * 1.3;
 }
 const mins = m => m < 60 ? m + " min" : Math.floor(m / 60) + " hr" + (m % 60 >= 3 ? " " + Math.round(m % 60 / 5) * 5 + " min" : "");
-function legRow(a, b, lead) {
+const RAIL = /london|helsinki|paris|rome|madrid|barcelona|berlin|munich|vienna|amsterdam|stockholm|copenhagen|oslo|edinburgh|glasgow|dublin|zurich|geneva|milan|lisbon|prague|budapest|tokyo|kyoto|osaka|seoul|singapore|hong kong|taipei|new york|chicago|boston|washington|sydney|melbourne/i;
+function goTimes(mi) {                   // rough minutes for each way of making a trip of this length; only the ways that make sense
+  const t = {};
+  if (mi <= 4) t.walk = Math.max(1, Math.round(mi * 20));
+  if (mi >= 0.4) t.train = Math.round(mi <= 30 ? 8 + mi * 4.5 : 25 + mi * 0.9);
+  if (mi >= 0.3) t.car = Math.max(2, Math.round(mi <= 5 ? 2 + mi * 3 : mi <= 30 ? 17 + (mi - 5) * 1.4 : 52 + (mi - 30) * 1.15));
+  if (mi >= 120) t.fly = Math.round(45 + mi / 8);
+  return t;
+}
+function goPick(a, b, mi, saved) {       // the way you chose, else a sensible guess: walk when close, train in a city with good transit, fly when far
+  const t = goTimes(mi); if (t[saved]) return saved;
+  const rail = RAIL.test([a.city, b.city, a.at, b.at].join(" "));
+  return mi <= 1 ? "walk" : mi > 350 ? "fly" : rail ? "train" : "car";
+}
+const goLink = (a, b, mode) => "https://www.google.com/maps/dir/?api=1&origin=" + a.lat + "," + a.lon + "&destination=" + b.lat + "," + b.lon + (GO[mode][2] ? "&travelmode=" + GO[mode][2] : "");
+function openLeg(a, b, mi, cur, holder, key) {
+  const t = goTimes(mi), d = () => $("sheet") && $("sheet").close();
+  sheet([el("h3", { text: a.title.replace(/,.*$/, "") + " → " + b.title.replace(/,.*$/, "") }),
+    el("div", { class: "go" }, Object.keys(t).map(m => el("button", { class: "chip", type: "button", "aria-pressed": String(m === cur), onclick: () => { d(); if (m !== cur) changeEntry(holder, { [key]: m }); } },
+      el("span", {}, el("i", { text: GO[m][0] }), GO[m][1]), el("span", { text: mins(t[m]) })))),
+    el("div", { class: "chips" }, el("a", { class: "chip", href: goLink(a, b, cur), target: "_blank", rel: "noopener", text: "Directions" }))]);
+}
+function legRow(a, b, lead, holder, key) {
   const mi = milesBetween(a, b); if (mi < 0.05) return null;
-  const walk = Math.max(1, Math.round(mi * 20));
-  const car = Math.max(2, Math.round(mi <= 5 ? 2 + mi * 3 : mi <= 30 ? 17 + (mi - 5) * 1.4 : 52 + (mi - 30) * 1.15));
-  const text = mi <= 0.5 ? mins(walk) + " walk" : mi <= 1.5 ? mins(walk) + " walk · " + mins(car) + " drive" : mins(car) + " drive";
+  const mode = goPick(a, b, mi, holder && holder[key]), t = goTimes(mi);
   const dist = mi < 10 ? (Math.round(mi * 10) / 10 || 0.1) + " mi" : Math.round(mi) + " mi";
-  return el("a", { class: "leg", href: "https://www.google.com/maps/dir/?api=1&origin=" + a.lat + "," + a.lon + "&destination=" + b.lat + "," + b.lon + "&travelmode=" + (mi <= 1.5 ? "walking" : "driving"), target: "_blank", rel: "noopener",
-    "aria-label": "Directions from " + a.title + " to " + b.title, title: dist, text: (lead ? lead + " · " : "") + text });
+  return el("button", { class: "leg", type: "button", "aria-label": "Getting from " + a.title + " to " + b.title + ": " + GO[mode][1] + ", " + mins(t[mode]), title: dist, onclick: () => openLeg(a, b, mi, mode, holder, key) },
+    el("i", { text: GO[mode][0] }), (lead ? lead + " · " : "") + mins(t[mode]) + (mode === "walk" ? " walk" : mode === "train" ? " train" : mode === "car" ? " drive" : " flight"));
 }
 function stayAt(n, before) {             // the hotel you wake up in (before) or sleep in on day n, going by check-in dates
   const st = parseDay(trip.meta.start); if (!st) return null;
@@ -2545,22 +2575,63 @@ function stayAt(n, before) {             // the hotel you wake up in (before) or
   const ours = hs.filter(b => !whoOf(b) || whoOf(b) === "us");
   return (ours.length ? ours : hs).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
 }
+const movesStop = e => hasGeo(e) && !(e.kind === "book" && (e.type === "Hotel" || e.type === "Flight"));
 function withLegs(stops, rowOf, n) {     // a travel line between neighbouring stops that have a pin, starting and ending at the hotel
   const out = []; let prev = null, first = true, last = null;
-  const moves = e => hasGeo(e) && !(e.kind === "book" && (e.type === "Hotel" || e.type === "Flight"));
+  const moves = movesStop;
   const near = (h, e) => h && milesBetween(h, e) < 60 ? h : null;
   for (const e of stops) {
     if (moves(e)) {
       const from = prev || (first ? near(stayAt(n, true) || stayAt(n, false), e) : null);
-      const leg = from ? legRow(from, e, prev ? "" : "From hotel") : null;
+      const leg = from ? legRow(from, e, prev ? "" : "From hotel", e, "go") : null;
       if (leg) out.push(leg);
       first = false; last = e;
     }
     out.push(rowOf(e)); prev = moves(e) ? e : null;
   }
-  const home = last && n < trip.meta.days ? near(stayAt(n, false), last) : null, back = home ? legRow(last, home, "To hotel") : null;
+  const home = last && n < trip.meta.days ? near(stayAt(n, false), last) : null, back = home ? legRow(last, home, "To hotel", last, "goHome") : null;
   if (back) out.push(back);
   return out;
+}
+/* ---------- a map of one day: numbered pins in the order you will visit them ---------- */
+let mapWait = null;
+function loadMap() {
+  if (window.L) return Promise.resolve();
+  return mapWait = mapWait || new Promise((ok, no) => {
+    document.head.append(el("link", { rel: "stylesheet", href: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", integrity: "sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H", crossorigin: "" }));
+    const sc = el("script", { src: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", integrity: "sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH", crossorigin: "" });
+    sc.onload = ok; sc.onerror = () => { mapWait = null; sc.remove(); no(); }; document.head.append(sc);
+  });
+}
+function dayPins(n) {
+  const stops = [...dayBookings(trip.entries.filter(e => e.kind === "book").sort((a, b) => a.added - b.added), n), ...dayStops(n)].filter(movesStop);
+  const [a, b] = dayEnds(n, stops);
+  return { stops, a, b: b && a && milesBetween(a, b) < 0.05 ? a : b };
+}
+async function openDayMap(n, label) {
+  const { stops, a, b } = dayPins(n), path = [a, ...stops, b].filter(Boolean), ll = p => p.lat + "," + p.lon;
+  const box = el("div", { class: "daymap" }, el("p", { class: "fine", text: "Loading map…" }));
+  const gm = path.length > 1 ? el("a", { class: "chip", target: "_blank", rel: "noopener", text: "Open in Google Maps",
+    href: "https://www.google.com/maps/dir/?api=1&origin=" + ll(path[0]) + "&destination=" + ll(path[path.length - 1]) + (path.length > 2 ? "&waypoints=" + encodeURIComponent(path.slice(1, -1).slice(0, 9).map(ll).join("|")) : "") }) : null;
+  sheet([el("h3", { text: label }), box, gm ? el("div", { class: "chips" }, gm) : null]);
+  try { await loadMap(); } catch (err) { box.firstChild.textContent = "The map didn't load. Check your connection."; return; }
+  if (!box.isConnected) return;
+  box.replaceChildren();
+  const map = L.map(box, { zoomControl: false });
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+  map.attributionControl.setPrefix(false);
+  const pts = path.map(p => [p.lat, p.lon]);
+  if (pts.length > 1) L.polyline(pts, { color: "#37503f", weight: 3, opacity: .8, dashArray: "1 8", lineCap: "round" }).addTo(map);
+  const pin = (p, text, cls) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "", html: el("span", { class: "mpin " + cls, text }).outerHTML, iconSize: [26, 26], iconAnchor: [13, 13] }), title: p.title })
+    .addTo(map).bindPopup(el("b", { text: p.title.replace(/,.*$/, "") }), { closeButton: false, offset: [0, -8] });
+  [...new Set([a, b].filter(Boolean))].forEach(h => pin(h, "H", "is-hotel"));
+  stops.forEach((p, i) => pin(p, String(i + 1), p.done ? "is-done" : ""));
+  const fit = () => { map.invalidateSize(); map.fitBounds(pts, { padding: [24, 24], maxZoom: 15 }); };
+  fit(); setTimeout(fit, 80);
+}
+function mapBtn(n, label) {
+  const { stops, a } = dayPins(n);
+  return stops.length || a ? el("button", { class: "chip", type: "button", text: "Map", onclick: () => openDayMap(n, label) }) : null;
 }
 /* ---------- the order of a day's stops: moved by hand, or put on the shortest route ---------- */
 const byOrder = (a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9) || (slotOf(a) || "99").localeCompare(slotOf(b) || "99") || a.added - b.added;
@@ -2969,7 +3040,7 @@ function refreshTripBody() {
       const blk = el("section", { class: "block day" + (n === todayN ? " is-today" : "") },
         el("div", { class: "day-head" },
           el("div", { class: "day-title" }, el("h3", { text: (n === todayN ? "Today · " : "") + (d ? fmtDate(d, { weekday: "short", month: "short", day: "numeric" }) : "Day " + n) }), cities[n] ? el("span", { text: cities[n] }) : null),
-          el("div", { class: "day-acts" }, routeBtn(n), foodBtn(n), ideaBtn(n))),
+          el("div", { class: "day-acts" }, routeBtn(n), mapBtn(n, d ? fmtDate(d, { weekday: "short", month: "short", day: "numeric" }) : "Day " + n), foodBtn(n), ideaBtn(n))),
         rows, foodBox(n), ideaBox(n, plans, item));
       if (n === todayN) blk.id = "day-today";
       out.push(blk);
