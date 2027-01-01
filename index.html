@@ -2285,7 +2285,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2027-01-01.18";
+const BUILD = "2027-01-01.19";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -2461,7 +2461,7 @@ function validIdeas(d, id) {
 }
 function ideaBtn(n) {
   const open = trip.ideasDay === n;
-  return el("button", { class: "chip", type: "button", "aria-expanded": String(open), "aria-pressed": String(open), text: "Ideas", onclick: () => { trip.ideasDay = open ? null : n; trip.foodDay = null; refreshTripBody(); } });
+  return el("button", { class: "chip", type: "button", "aria-expanded": String(open), "aria-pressed": String(open), text: "Ideas", onclick: () => { trip.ideasDay = open ? null : n; trip.ideasCity = null; trip.foodDay = null; refreshTripBody(); } });
 }
 /* ---------- food for a day: places to eat near where you will be at that meal ---------- */
 const foodFound = {};
@@ -2545,7 +2545,9 @@ function ideaBox(n, plans, item) {
   const all = state.ideas || [];
   const mine = all.filter(c => c.place === item.key), cities = [...mine, ...all.filter(c => c.place !== item.key)].sort((a, b) => (b.place === item.key) - (a.place === item.key) || a.city.localeCompare(b.city));
   if (!cities.length) return el("div", { class: "idea-box" }, el("p", { class: "fine", text: "No ideas saved yet." }));
-  const cur = cities.find(c => c.id === trip.ideasCity) || cities.find(c => c.city === trip.dayCity) || cities[0];
+  const here = norm(trip.dayCity || "");
+  if (here && !cities.some(c => norm(c.city) === here)) cities.unshift({ id: "here", city: trip.dayCity, items: [] });   // never show another city's ideas as if they were for this day
+  const cur = cities.find(c => c.id === trip.ideasCity) || cities.find(c => norm(c.city) === here) || cities[0];
   const sel = el("select", { "aria-label": "City", onchange: ev => { trip.ideasCity = ev.target.value; refreshTripBody(); } }, cities.map(c => el("option", { value: c.id, text: c.city })));
   sel.value = cur.id;
   const have = new Set(plans.map(e => norm(e.title)));
@@ -2554,7 +2556,7 @@ function ideaBox(n, plans, item) {
     left.length ? left.map(x => el("div", { class: "row" },
       el("div", { class: "row-main" }, el("b", { text: x.t }), x.n ? el("small", { text: x.n }) : null),
       el("button", { class: "chip", type: "button", "aria-label": "Add " + x.t + " to this day", text: "Add", onclick: () => saveEntry({ id: newId(x.t), kind: "plan", title: x.t, note: x.n, why: x.w, day: n, src: "idea", added: Date.now() }).catch(() => tripSay("Couldn't save that. Try again.", true)) })))
-      : el("p", { class: "fine", text: "All added." }));
+      : el("p", { class: "fine", text: cur.items.length ? "All added." : "No ideas saved for " + cur.city + " yet." }));
 }
 /* ---------- getting between stops: rough walk and drive times from the distance between two pins ---------- */
 const hasGeo = e => typeof e.lat === "number" && typeof e.lon === "number";
