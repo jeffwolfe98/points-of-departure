@@ -389,6 +389,8 @@ summary.trend-key::-webkit-details-marker { display: none; }
 .daymap .leaflet-container { font: inherit; }
 .mpin { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--forest); color: var(--on-forest); font: 700 13px/1 var(--font-body); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(20, 35, 28, .4); }
 .mpin.is-hotel { background: var(--gold); color: var(--gold-ink); }
+.food-more { background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; }
+.food-more b { display: block; }
 .mtip { background: var(--card); border: 0; border-radius: 8px; padding: 2px 7px; font: 600 12px/1.3 var(--font-body); color: var(--ink); box-shadow: 0 1px 4px rgba(20, 35, 28, .3); }
 .mtip::before { display: none; }
 .mpin.is-done { background: var(--muted); }
@@ -2283,7 +2285,7 @@ function refreshTripHead() {
   $("trip-season").textContent = text.trim();
 }
 /* ---------- stay current: a home-screen copy can keep an old page, so compare with the live one and reload once ---------- */
-const BUILD = "2026-12-31.17";
+const BUILD = "2027-01-01.18";
 async function checkBuild() {
   try {
     if (!/^https:/.test(location.protocol) || trip.id && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
@@ -2471,6 +2473,24 @@ function mealNear(n, meal) {             // breakfast by the hotel, lunch by the
   const stops = dayStops(n).filter(e => hasGeo(e) && !e.meal), am = stayAt(n, true) || stayAt(n, false), pm = stayAt(n, false);
   return meal === "breakfast" ? am || stops[0] || null : meal === "lunch" ? stops[Math.floor((stops.length - 1) / 2)] || am || null : stops[stops.length - 1] || pm || am || null;
 }
+function priceGuess(t) {                 // the map data has no prices, so this is a guess from the kind of place and its food
+  const a = t.amenity || "bakery", c = String(t.cuisine || "");
+  if (t.stars || /michelin|fine_dining/.test(c + (t.description || "").toLowerCase())) return 4;
+  if (a !== "restaurant") return a === "pub" || a === "bar" ? 2 : 1;
+  return /french|steak|sushi|japanese|seafood|modern|contemporary|european|kaiseki|tapas/.test(c) ? 3 : /burger|kebab|sandwich|noodle|fish_and_chips|chicken|pizza|ramen|bagel|crepe/.test(c) ? 1 : 2;
+}
+function openFood(x, n, meal, have) {
+  const close = () => $("sheet") && $("sheet").close(), cap = t => t[0].toUpperCase() + t.slice(1);
+  sheet([el("h3", { text: x.title }),
+    el("p", {}, el("b", { text: "$".repeat(x.price) }), " · " + cap(x.food || x.kind) + (x.food && x.kind !== "restaurant" ? " · " + x.kind : "") + (x.veg ? " · vegetarian options" : "")),
+    el("p", { class: "fine", text: [mins(Math.max(1, Math.round(x.mi * 20))) + " walk", x.at.replace(x.title + ", ", "").replace(x.title, "")].filter(Boolean).join(" · ") }),
+    x.hours ? el("p", { class: "fine", text: x.hours }) : null,
+    el("div", { class: "chips" },
+      have ? null : el("button", { class: "chip gold", type: "button", text: "Add to " + meal, onclick: () => { close(); addMeal(n, meal, x); } }),
+      el("a", { class: "chip", target: "_blank", rel: "noopener", text: "Google Maps", href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(x.title + " " + x.lat + "," + x.lon) }),
+      x.web ? el("a", { class: "chip", target: "_blank", rel: "noopener", text: "Website", href: x.web }) : null),
+    el("p", { class: "fine", text: "Price is a guess. Google Maps has the real one." })]);
+}
 async function findFood(key, near, meal) {
   foodFound[key] = "wait";
   const kinds = meal === "breakfast" ? "cafe|bakery" : meal === "lunch" ? "restaurant|cafe" : "restaurant|pub";
@@ -2480,7 +2500,10 @@ async function findFood(key, near, meal) {
     try {
       const res = await (await fetch("https://" + host + "/api/interpreter?data=" + encodeURIComponent(q))).json();
       list = (res.elements || []).filter(x => x.tags && x.tags.name && (meal === "breakfast" || x.tags.amenity)).map(x => ({ title: String(x.tags.name).slice(0, 120), lat: x.lat, lon: x.lon,
-        sub: String(x.tags.cuisine || x.tags.amenity || "bakery").split(";")[0].replace(/_/g, " "), at: [x.tags.name, [x.tags["addr:street"], x.tags["addr:housenumber"]].filter(Boolean).join(" ")].filter(Boolean).join(", ").slice(0, 80) }));
+        sub: String(x.tags.cuisine || x.tags.amenity || "bakery").split(";")[0].replace(/_/g, " "), price: priceGuess(x.tags),
+        food: String(x.tags.cuisine || "").split(";").map(c => c.trim().replace(/_/g, " ")).filter(Boolean).slice(0, 4).join(", "), kind: String(x.tags.amenity || "bakery").replace(/_/g, " "),
+        hours: String(x.tags.opening_hours || "").slice(0, 120), web: [x.tags.website, x.tags["contact:website"]].map(u => String(u || "")).find(u => /^https?:\/\/[^\s"'<>]+$/.test(u)) || "",
+        veg: /^(yes|only)$/.test(x.tags["diet:vegetarian"] || ""), at: [x.tags.name, [x.tags["addr:street"], x.tags["addr:housenumber"]].filter(Boolean).join(" ")].filter(Boolean).join(", ").slice(0, 80) }));
       break;
     } catch (err) { list = null; }
   }
@@ -2511,7 +2534,7 @@ function foodBox(n) {
     if (got == null || got === "wait") out.push(el("p", { class: "fine", text: "Looking…" }));
     else if (!got.length) out.push(el("p", { class: "fine", text: "Nothing found nearby." }));
     else out.push(...got.filter(x => !have.has(norm(x.title))).map(x => el("div", { class: "row" },
-      el("div", { class: "row-main" }, el("b", { text: x.title }), el("small", { text: x.sub + " · " + mins(Math.max(1, Math.round(x.mi * 20))) + " walk" })),
+      el("button", { class: "row-main food-more", type: "button", "aria-label": "Details for " + x.title, onclick: () => openFood(x, n, meal) }, el("b", { text: x.title }), el("small", { text: "$".repeat(x.price) + " · " + x.sub + " · " + mins(Math.max(1, Math.round(x.mi * 20))) + " walk" })),
       el("button", { class: "chip", type: "button", "aria-label": "Add " + x.title + " for " + meal, text: "Add", onclick: () => addMeal(n, meal, x) }))));
   }
   out.push(el("div", { class: "party-add" }, typed, add));
